@@ -106,6 +106,11 @@ html, body {
   flex: 1;
   justify-content: center;
   min-width: 0;
+  overflow: hidden;
+}
+
+.topbar-right {
+  flex-shrink: 0;
 }
 
 .brand {
@@ -283,8 +288,8 @@ html, body {
   display: flex;
   align-items: center;
   flex: 1;
-  min-width: 150px;
-  max-width: 240px;
+  min-width: 90px;
+  max-width: 220px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg-subtle);
@@ -1011,6 +1016,75 @@ html, body {
 .tree-item:hover { background: var(--bg-hover); }
 .tree-item.selected { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .tree-dir { color: var(--text-secondary); font-weight: 600; cursor: default; }
+
+/* 内置轻量代码编辑器 */
+.editor-shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  background: var(--code-bg);
+  overflow: hidden;
+}
+
+.editor-gutter {
+  width: 40px;
+  padding: 10px 6px 10px 4px;
+  background: var(--bg-subtle);
+  border-right: 1px solid var(--border);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: right;
+  user-select: none;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.editor-textarea {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  border: none;
+  outline: none;
+  resize: none;
+  padding: 10px 10px;
+  background: transparent;
+  color: var(--code-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre;
+  overflow: auto;
+  tab-size: 2;
+}
+
+.editor-footer {
+  height: 28px;
+  padding: 0 10px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.editor-mini-select {
+  height: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 11px;
+  padding: 0 4px;
+  outline: none;
+  font-family: inherit;
+}
 
 /* 设备网格 */
 .device-grid {

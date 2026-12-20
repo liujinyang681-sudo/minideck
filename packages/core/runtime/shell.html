@@ -208,13 +208,38 @@
           </div>
 
           <div class="sub-pane" id="pane-project-files">
-            <div class="pane-toolbar">
-              <span style="font-size:12px;color:var(--text-muted);flex:1;" id="file-preview-path">点击左侧文件查看源码</span>
-              <button class="btn-sm" id="btn-refresh-tree">刷新</button>
+            <div class="pane-toolbar" style="flex-wrap:wrap;gap:5px;">
+              <span style="font-size:12px;color:var(--text-primary);font-family:var(--font-mono);flex:1;min-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" id="file-preview-path">选择文件开始编辑</span>
+              <span class="tag" id="editor-save-badge">只读</span>
+              <button class="btn-sm" id="btn-new-file-toggle" title="新建源码文件">新建</button>
+              <button class="btn-sm" id="btn-editor-revert" title="还原为磁盘原始内容" disabled>还原</button>
+              <button class="btn-sm primary" id="btn-editor-save" title="立即保存到本地源文件 (Ctrl+S)" disabled>保存</button>
+              <button class="btn-sm" id="btn-refresh-tree" title="刷新文件树">刷新</button>
             </div>
-            <div class="pane-scroll" style="padding:0;display:flex;flex-direction:column;">
-              <div id="file-tree-list" style="padding:8px;max-height:46%;overflow-y:auto;border-bottom:1px solid var(--border);"></div>
-              <pre class="code-block" id="file-source-preview" style="flex:1;margin:8px;overflow:auto;">选择任意 .wxml / .wxss / .js / .json 文件即可只读预览源码。</pre>
+            <div class="pane-toolbar" id="new-file-bar" style="display:none;background:var(--bg-subtle);">
+              <input class="ctrl-input" id="new-file-path-input" placeholder="相对路径，如 utils/fmt.wxs 或 pages/index/note.txt" style="flex:1;font-family:var(--font-mono);" />
+              <button class="btn-sm primary" id="btn-new-file-confirm">创建</button>
+              <button class="btn-sm" id="btn-new-file-cancel">取消</button>
+            </div>
+            <div class="pane-scroll" style="padding:0;display:flex;flex-direction:column;overflow:hidden;">
+              <div id="file-tree-list" style="padding:6px 8px;height:34%;min-height:110px;overflow-y:auto;border-bottom:1px solid var(--border);flex-shrink:0;"></div>
+              <div class="editor-shell">
+                <pre class="editor-gutter" id="editor-gutter" aria-hidden="true">1</pre>
+                <textarea class="editor-textarea" id="file-source-editor" spellcheck="false" placeholder="点击上方任意 .wxml / .wxss / .js / .json / .wxs 文件即可直接编辑并实时热更新..." readonly></textarea>
+              </div>
+              <div class="editor-footer">
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <span style="color:var(--text-muted);">自动保存:</span>
+                  <select class="editor-mini-select" id="editor-autosave-select" title="自动保存策略">
+                    <option value="delay">停笔 1.5s</option>
+                    <option value="60">每 1 分钟</option>
+                    <option value="180">每 3 分钟</option>
+                    <option value="300">每 5 分钟</option>
+                    <option value="off">关闭(仅 Ctrl+S)</option>
+                  </select>
+                </div>
+                <span id="editor-meta-info">0 行 · 未打开文件</span>
+              </div>
             </div>
           </div>
 
@@ -423,6 +448,16 @@
                     <select class="ctrl-select" id="set-bezel">
                       <option value="on">真实硬件边框</option>
                       <option value="off">极简无框纯视口</option>
+                    </select>
+                  </div>
+                  <div class="field-row">
+                    <span class="field-label">源码编辑器自动保存</span>
+                    <select class="ctrl-select" id="set-autosave">
+                      <option value="delay">编辑停笔 1.5 秒自动保存（推荐）</option>
+                      <option value="60">每隔 1 分钟定时自动保存</option>
+                      <option value="180">每隔 3 分钟定时自动保存</option>
+                      <option value="300">每隔 5 分钟定时自动保存</option>
+                      <option value="off">关闭（仅手动 Ctrl+S）</option>
                     </select>
                   </div>
                   <div class="field-row">

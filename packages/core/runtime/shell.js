@@ -69,6 +69,7 @@
     theme: 'light',
     bezel: 'on',
     networkType: 'wifi',
+    autoSaveMode: 'delay',
     deviceId: 'iphone-15',
     rotated: false,
     zoom: 'fit',
@@ -137,6 +138,16 @@
   var inspectMode = false;
   var selectedInspectUid = '';
   var lastDomTree = null;
+  var editorState = {
+    path: '',
+    editable: false,
+    savedContent: '',
+    dirty: false,
+    saving: false,
+    lastSavedAt: '',
+    debounceTimer: null,
+    intervalTimer: null,
+  };
 
   // DOM 引用
   var serviceFrame = document.getElementById('service-frame');
@@ -353,6 +364,14 @@
         row.textContent = (node.type === 'dir' ? '▸ ' : '  ') + node.name;
         if (node.type === 'file') {
           row.onclick = function () {
+            if (editorState.dirty && editorState.editable && prefs.autoSaveMode !== 'off') {
+              saveCurrentEditorFile(true).then(function () {
+                selectedFileRel = node.path;
+                renderFileTree(nodes);
+                loadFileSource(node.path);
+              });
+              return;
+            }
             selectedFileRel = node.path;
             renderFileTree(nodes);
             loadFileSource(node.path);
@@ -367,19 +386,138 @@
     appendNodes(nodes, 0);
   }
 
+  function updateEditorGutter() {
+    var ta = document.getElementById('file-source-editor');
+    var gutter = document.getElementById('editor-gutter');
+    if (!ta || !gutter) return;
+    var lines = (ta.value || '').split('\n').length;
+    var nums = [];
+    for (var i = 1; i <= lines; i++) nums.push(i);
+    gutter.textContent = nums.join('\n');
+    gutter.scrollTop = ta.scrollTop;
+
+    var metaEl = document.getElementById('editor-meta-info');
+    if (metaEl) {
+      var savedTip = editorState.lastSavedAt ? ' · 上次保存 ' + editorState.lastSavedAt : '';
+      metaEl.textContent = editorState.path ? lines + ' 行 · ' + ta.value.length + ' 字符' + savedTip : '0 行 · 未打开文件';
+    }
+  }
+
+  function updateEditorUiState() {
+    var badge = document.getElementById('editor-save-badge');
+    var saveBtn = document.getElementById('btn-editor-save');
+    var revertBtn = document.getElementById('btn-editor-revert');
+    var ta = document.getElementById('file-source-editor');
+    if (!badge || !saveBtn || !revertBtn || !ta) return;
+
+    ta.readOnly = !editorState.editable;
+    saveBtn.disabled = !editorState.editable || !editorState.dirty || editorState.saving;
+    revertBtn.disabled = !editorState.editable || !editorState.dirty || editorState.saving;
+
+    if (!editorState.path) {
+      badge.className = 'tag';
+      badge.textContent = '未打开';
+    } else if (!editorState.editable) {
+      badge.className = 'tag';
+      badge.textContent = '只读';
+    } else if (editorState.saving) {
+      badge.className = 'tag mock';
+      badge.textContent = '保存中...';
+    } else if (editorState.dirty) {
+      badge.className = 'tag mock';
+      badge.textContent = '● 未保存';
+    } else {
+      badge.className = 'tag ok';
+      badge.textContent = '已保存';
+    }
+    updateEditorGutter();
+  }
+
+  function configureAutoSaveTimer() {
+    if (editorState.intervalTimer) {
+      clearInterval(editorState.intervalTimer);
+      editorState.intervalTimer = null;
+    }
+    var mode = prefs.autoSaveMode || 'delay';
+    var sec = Number(mode);
+    if (sec > 0) {
+      editorState.intervalTimer = setInterval(function () {
+        if (editorState.dirty && editorState.editable && !editorState.saving) {
+          saveCurrentEditorFile(true);
+        }
+      }, sec * 1000);
+    }
+  }
+
+  function saveCurrentEditorFile(isAuto) {
+    if (!editorState.path || !editorState.editable || !editorState.dirty || editorState.saving) {
+      return Promise.resolve(false);
+    }
+    clearTimeout(editorState.debounceTimer);
+    var ta = document.getElementById('file-source-editor');
+    var targetPath = editorState.path;
+    var nextContent = ta.value;
+
+    editorState.saving = true;
+    updateEditorUiState();
+
+    return fetch('/__wxa__/api/file/write', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-MiniDeck-Token': csrfToken },
+      body: JSON.stringify({ path: targetPath, content: nextContent }),
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        editorState.saving = false;
+        if (res.error) {
+          showToast('保存失败: ' + res.error, 2200);
+          addLog('error', '保存文件失败 (' + targetPath + '): ' + res.error);
+          updateEditorUiState();
+          return false;
+        }
+        editorState.savedContent = nextContent;
+        editorState.dirty = ta.value !== editorState.savedContent;
+        editorState.lastSavedAt = fmtTime(res.savedAt);
+        updateEditorUiState();
+        addLog('bridge', (isAuto ? '自动保存: ' : '已保存: ') + targetPath);
+        if (!isAuto) showToast('已保存并热更新: ' + targetPath, 1200);
+        return true;
+      })
+      .catch(function (err) {
+        editorState.saving = false;
+        showToast('保存异常: ' + err.message, 2200);
+        updateEditorUiState();
+        return false;
+      });
+  }
+
   function loadFileSource(relPath) {
+    clearTimeout(editorState.debounceTimer);
     document.getElementById('file-preview-path').textContent = relPath;
+    var ta = document.getElementById('file-source-editor');
     fetch('/__wxa__/api/file/read?path=' + encodeURIComponent(relPath))
       .then(function (r) { return r.json(); })
       .then(function (res) {
         if (res.error) {
-          document.getElementById('file-source-preview').textContent = '无法预览: ' + res.error;
+          editorState.path = relPath;
+          editorState.editable = false;
+          editorState.savedContent = '';
+          editorState.dirty = false;
+          ta.value = '无法读取: ' + res.error;
         } else {
-          document.getElementById('file-source-preview').textContent = res.content;
+          editorState.path = relPath;
+          editorState.editable = Boolean(res.editable && !(manifest && manifest.staticBuild));
+          editorState.savedContent = res.content;
+          editorState.dirty = false;
+          ta.value = res.content;
         }
+        ta.scrollTop = 0;
+        updateEditorUiState();
       })
       .catch(function (err) {
-        document.getElementById('file-source-preview').textContent = '读取失败: ' + err.message;
+        editorState.editable = false;
+        ta.value = '读取失败: ' + err.message;
+        updateEditorUiState();
       });
   }
 
@@ -820,6 +958,11 @@
     ['set-theme'].forEach(function (id) { document.getElementById(id).value = prefs.theme; });
     ['set-bezel', 'dev-bezel'].forEach(function (id) { document.getElementById(id).value = prefs.bezel; });
     ['set-network', 'dev-network'].forEach(function (id) { document.getElementById(id).value = prefs.networkType; });
+    ['set-autosave', 'editor-autosave-select'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.value = prefs.autoSaveMode || 'delay';
+    });
+    configureAutoSaveTimer();
     zoomSelect.value = prefs.zoom;
 
     document.getElementById('adv-width').value = prefs.customViewport.width;
@@ -1572,6 +1715,114 @@
     }
   });
   document.getElementById('btn-refresh-tree').addEventListener('click', fetchProjectInfo);
+
+  // 内置代码编辑器事件绑定（输入、自动保存、Tab 缩进、Ctrl+S、还原、新建文件）
+  (function bindCodeEditor() {
+    var ta = document.getElementById('file-source-editor');
+    var gutter = document.getElementById('editor-gutter');
+    var newBar = document.getElementById('new-file-bar');
+    var newInput = document.getElementById('new-file-path-input');
+
+    ta.addEventListener('scroll', function () {
+      gutter.scrollTop = ta.scrollTop;
+    });
+
+    ta.addEventListener('input', function () {
+      if (!editorState.editable) return;
+      editorState.dirty = ta.value !== editorState.savedContent;
+      updateEditorUiState();
+      clearTimeout(editorState.debounceTimer);
+      if (editorState.dirty && prefs.autoSaveMode === 'delay') {
+        editorState.debounceTimer = setTimeout(function () {
+          saveCurrentEditorFile(true);
+        }, 1500);
+      }
+    });
+
+    ta.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saveCurrentEditorFile(false);
+        return;
+      }
+      if (e.key === 'Tab' && editorState.editable) {
+        e.preventDefault();
+        var start = ta.selectionStart;
+        var end = ta.selectionEnd;
+        ta.value = ta.value.slice(0, start) + '  ' + ta.value.slice(end);
+        ta.selectionStart = ta.selectionEnd = start + 2;
+        ta.dispatchEvent(new Event('input'));
+      }
+    });
+
+    document.getElementById('btn-editor-save').addEventListener('click', function () {
+      saveCurrentEditorFile(false);
+    });
+
+    document.getElementById('btn-editor-revert').addEventListener('click', function () {
+      if (!editorState.editable) return;
+      clearTimeout(editorState.debounceTimer);
+      ta.value = editorState.savedContent;
+      editorState.dirty = false;
+      updateEditorUiState();
+      showToast('已还原为上次保存内容', 1200);
+    });
+
+    function bindAutoSaveSelect(id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('change', function (e) {
+        prefs.autoSaveMode = e.target.value;
+        savePrefs();
+        applyThemeAndPanel();
+        if (prefs.autoSaveMode === 'delay' && editorState.dirty) {
+          saveCurrentEditorFile(true);
+        }
+      });
+    }
+    bindAutoSaveSelect('editor-autosave-select');
+    bindAutoSaveSelect('set-autosave');
+
+    document.getElementById('btn-new-file-toggle').addEventListener('click', function () {
+      var visible = newBar.style.display !== 'none';
+      newBar.style.display = visible ? 'none' : 'flex';
+      if (!visible) { newInput.value = ''; newInput.focus(); }
+    });
+    document.getElementById('btn-new-file-cancel').addEventListener('click', function () {
+      newBar.style.display = 'none';
+    });
+
+    function createNewFile() {
+      var rel = newInput.value.trim();
+      if (!rel) return;
+      fetch('/__wxa__/api/file/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-MiniDeck-Token': csrfToken },
+        body: JSON.stringify({ path: rel, content: '' }),
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+          if (res.error) {
+            showToast('新建失败: ' + res.error, 2200);
+            return;
+          }
+          newBar.style.display = 'none';
+          selectedFileRel = res.path;
+          if (res.tree) renderFileTree(res.tree);
+          loadFileSource(res.path);
+          showToast('已新建文件: ' + res.path, 1400);
+        })
+        .catch(function (err) {
+          showToast('新建异常: ' + err.message, 2200);
+        });
+    }
+
+    document.getElementById('btn-new-file-confirm').addEventListener('click', createNewFile);
+    newInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); createNewFile(); }
+      if (e.key === 'Escape') newBar.style.display = 'none';
+    });
+  })();
 
   deviceSelect.addEventListener('change', function () {
     prefs.deviceId = deviceSelect.value;

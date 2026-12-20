@@ -108,11 +108,11 @@ flowchart LR
 
 前往 [Releases 页面](https://github.com/liujinyang681-sudo/minideck/releases/latest) 按你的系统下载独立包：
 
-- **Windows 64位（免装 Node.js）**：下载 **`minideck-v1.3.1-windows-x64.exe`**，**直接双击即跑**（或把你的小程序文件夹直接拖到 `.exe` 图标上松手打开）！
+- **Windows 64位（免装 Node.js）**：下载 **`minideck-v1.4.0-windows-x64.exe`**，**直接双击即跑**（或把你的小程序文件夹直接拖到 `.exe` 图标上松手打开）！
   > 若首次运行遇到 Windows SmartScreen “未知发布者”提示，点 **「更多信息 → 仍要运行」** 即可，运行前可用同页 `SHA256SUMS.txt` 校验文件完整性；若本机已装 Node.js，也可直接下载下方纯源码轻量包（零弹窗、全源码透明）。详见 [SECURITY.md](./SECURITY.md)。
-- **Windows 轻量版（x64 / ARM64）**：下载 `minideck-v1.3.1-windows-portable.zip`，解压后双击 `start.bat`（支持拖入小程序文件夹）。
-- **macOS（Apple Silicon M 系列 & Intel）**：下载 `minideck-v1.3.1-macos-universal.zip`，解压后运行 `./start.command`。
-- **Linux（x64 & ARM64）**：下载 `minideck-v1.3.1-linux-universal.tar.gz`，解压后运行 `./start.sh`。
+- **Windows 轻量版（x64 / ARM64）**：下载 `minideck-v1.4.0-windows-portable.zip`，解压后双击 `start.bat`（支持拖入小程序文件夹）。
+- **macOS（Apple Silicon M 系列 & Intel）**：下载 `minideck-v1.4.0-macos-universal.zip`，解压后运行 `./start.command`。
+- **Linux（x64 & ARM64）**：下载 `minideck-v1.4.0-linux-universal.tar.gz`，解压后运行 `./start.sh`。
 - 需要打包纯静态网页时，Windows 可直接双击或拖入文件夹到 `build.bat` 生成 `dist-wxa`。
 
 ### 方式 B：命令行启动
@@ -148,7 +148,7 @@ node ./packages/cli/bin/wxa-runner.js dev ./examples/demo-miniapp --port 5173 --
 
 ## 工作台 1 / 2 级菜单功能地图
 
-- **项目**：`目录切换`（可视化浏览 / 系统弹窗 / 最近项目） · `文件源码`（树形只读预览 `.wxml`/`.wxss`/`.js`/`.json`） · `路由栈`（10 层页面栈状态与带参直达）
+- **项目**：`目录切换`（可视化浏览 / 系统弹窗 / 最近项目） · `文件源码`（**内置代码编辑器**：同步行号、`Tab` 缩进、`Ctrl+S` 保存、**停笔 1.5s / 定时 1·3·5 分钟自动保存回源文件并即时热更新**、一键还原与新建文件） · `路由栈`（10 层页面栈状态与带参直达）
 - **调试**：`AppData`（页面/组件/全局数据实时树） · `Elements`（**交互式 WXML 元素审查器**：点选画面高亮、实时 WXML 树、盒模型与计算样式） · `Storage`（本地缓存增删改清） · `Network`（`wx.request` 与 Mock 拦截监控） · `Console`（逻辑层与桥接/HMR 分级日志）
 - **顶部快捷能力**：一键打开 **「审查」** 模式、一键弹出 **「扫码」** 局域网真机离线二维码预览、`Ctrl/Cmd + K` 聚焦路由地址栏。
 - **设备**：`机型预设`（手机 / 折叠屏 / 平板 / 桌面卡片网格 + 横竖屏旋转 + 自适应缩放） · `环境模拟`（硬件外框 / 无框纯视口 / WiFi·4G·3G 弱网·离线模拟）

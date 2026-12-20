@@ -56,6 +56,31 @@ const SENSITIVE_BASENAMES = new Set([
 const SENSITIVE_EXTENSIONS = new Set(['.pem', '.key', '.pfx', '.p12', '.jks', '.keystore']);
 
 /**
+ * 内置代码编辑器允许写入/新建的安全文本文件扩展名白名单。
+ * 严格禁止写入可执行脚本（.bat/.ps1/.exe/.sh）及敏感凭证文件。
+ */
+const EDITABLE_EXTENSIONS = new Set([
+  '.wxml',
+  '.wxss',
+  '.js',
+  '.json',
+  '.wxs',
+  '.css',
+  '.md',
+  '.txt',
+]);
+
+/**
+ * 检查目标文件是否允许通过内置编辑器写入或新建。
+ * @param {string} relPath
+ */
+export function isEditableFile(relPath) {
+  if (!relPath || isSensitiveFile(relPath)) return false;
+  const ext = path.extname(String(relPath)).toLowerCase();
+  return EDITABLE_EXTENSIONS.has(ext);
+}
+
+/**
  * 检查目标文件是否属于敏感凭证文件。
  * @param {string} relPath
  */

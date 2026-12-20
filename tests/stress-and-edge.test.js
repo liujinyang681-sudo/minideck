@@ -487,3 +487,60 @@ test('[纵深安全对抗] 拦截无 CSRF Token 写请求、跨站 Origin、云�
     await srv.close();
   }
 });
+
+test('[内置编辑器 API 与写入安全] 支持安全新建、保存回源文件并即时重编译，拦截非法扩展名与无令牌写入', async () => {
+  const tmpApp = fs.mkdtempSync(path.join(os.tmpdir(), 'wxa-editor-api-'));
+  fs.mkdirSync(path.join(tmpApp, 'pages', 'home'), { recursive: true });
+  fs.writeFileSync(path.join(tmpApp, 'app.json'), JSON.stringify({ pages: ['pages/home/home'] }), 'utf-8');
+  fs.writeFileSync(path.join(tmpApp, 'app.js'), 'App({});', 'utf-8');
+  fs.writeFileSync(path.join(tmpApp, 'pages', 'home', 'home.wxml'), '<view>OLD_TEXT</view>', 'utf-8');
+  fs.writeFileSync(path.join(tmpApp, 'pages', 'home', 'home.js'), 'Page({});', 'utf-8');
+
+  const srv = createDevServer({ projectDir: tmpApp, port: 0, watch: false });
+  const info = await srv.start();
+  try {
+    const token = srv.getSessionToken();
+
+    // 1. 无 CSRF Token 写/新建必须 403
+    const noTok = await fetch(`${info.url}/__wxa__/api/file/write`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: 'pages/home/home.wxml', content: '<view>HACK</view>' }),
+    });
+    assert.equal(noTok.status, 403);
+
+    // 2. 禁止写入/新建高危扩展名或敏感文件或路径穿越
+    for (const bad of ['.env', 'run.bat', 'shell.ps1', 'evil.exe', '../../escape.js']) {
+      const rCreate = await fetch(`${info.url}/__wxa__/api/file/create`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-MiniDeck-Token': token },
+        body: JSON.stringify({ path: bad, content: 'bad' }),
+      });
+      assert.equal(rCreate.status, 403, `应拦截非法新建路径: ${bad}`);
+    }
+
+    // 3. 合法新建 .wxs 文件
+    const okCreate = await fetch(`${info.url}/__wxa__/api/file/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-MiniDeck-Token': token },
+      body: JSON.stringify({ path: 'utils/helper.wxs', content: 'module.exports = { ok: 1 };' }),
+    });
+    assert.equal(okCreate.status, 200);
+    assert.ok(fs.existsSync(path.join(tmpApp, 'utils', 'helper.wxs')));
+
+    // 4. 合法保存回源文件并校验服务端立即重编译生效
+    const okWrite = await fetch(`${info.url}/__wxa__/api/file/write`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-MiniDeck-Token': token },
+      body: JSON.stringify({ path: 'pages/home/home.wxml', content: '<view>LIVE_SAVED_OK</view>' }),
+    });
+    assert.equal(okWrite.status, 200);
+    assert.equal(fs.readFileSync(path.join(tmpApp, 'pages', 'home', 'home.wxml'), 'utf-8'), '<view>LIVE_SAVED_OK</view>');
+
+    const manifest = await fetch(`${info.url}/__wxa__/manifest.json`).then((r) => r.json());
+    assert.match(JSON.stringify(manifest.pages['pages/home/home'].wxml.ast), /LIVE_SAVED_OK/);
+  } finally {
+    await srv.close();
+    fs.rmSync(tmpApp, { recursive: true, force: true });
+  }
+});

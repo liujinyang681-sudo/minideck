@@ -17,6 +17,7 @@ import {
   isLoopbackRequest,
   isSameOriginAllowed,
   isSensitiveFile,
+  isEditableFile,
   checkProxyTargetSafety,
   SECURITY_HEADERS,
 } from './security.js';
@@ -248,7 +249,7 @@ export function createDevServer(options = {}) {
         if (!filename) return;
         const normalized = filename.split(path.sep).join('/');
         if (normalized.startsWith('node_modules/') || normalized.startsWith('dist')) return;
-        if (!/\.(wxml|wxss|js|json)$/i.test(normalized)) return;
+        if (!/\.(wxml|wxss|js|json|wxs)$/i.test(normalized)) return;
         clearTimeout(debounceTimer);
         debounceTimer = setTimeout(() => rebuild(normalized), 80);
       });
@@ -417,8 +418,82 @@ export function createDevServer(options = {}) {
         sendJson(res, 200, {
           path: rel,
           size: stat.size,
+          editable: isEditableFile(rel),
           content: fs.readFileSync(safePath, 'utf-8'),
         });
+        return;
+      }
+
+      if (pathname === '/__wxa__/api/file/write' && req.method === 'POST') {
+        if (!guardLocalAdminApi(true)) return;
+        try {
+          const body = await readJsonBody(req);
+          const rel = String(body.path || '').replace(/^[/\\]+/, '');
+          if (!rel || !isEditableFile(rel)) {
+            sendJson(res, 403, { error: '安全策略：仅允许编辑小程序源码文件（.wxml/.wxss/.js/.json/.wxs/.css/.md/.txt）' });
+            return;
+          }
+          const safePath = resolveSafeSubPath(projectDir, rel);
+          if (!safePath || !fs.existsSync(safePath) || fs.statSync(safePath).isDirectory()) {
+            sendJson(res, 404, { error: '目标文件不存在或无权写入' });
+            return;
+          }
+          const content = typeof body.content === 'string' ? body.content : '';
+          if (Buffer.byteLength(content, 'utf-8') > 512 * 1024) {
+            sendJson(res, 400, { error: '文件内容超过 512KB 写入上限' });
+            return;
+          }
+          fs.writeFileSync(safePath, content, 'utf-8');
+          const normalizedRel = rel.split(path.sep).join('/');
+          // 保存后立即同步触发一次编译与 HMR 推送（无需等待 fs.watch 抖动延迟）
+          if (/\.(wxml|wxss|js|json|wxs)$/i.test(normalizedRel)) {
+            rebuild(normalizedRel);
+          }
+          sendJson(res, 200, {
+            ok: true,
+            path: normalizedRel,
+            size: Buffer.byteLength(content, 'utf-8'),
+            savedAt: Date.now(),
+          });
+        } catch (err) {
+          sendJson(res, 400, { error: err.message });
+        }
+        return;
+      }
+
+      if (pathname === '/__wxa__/api/file/create' && req.method === 'POST') {
+        if (!guardLocalAdminApi(true)) return;
+        try {
+          const body = await readJsonBody(req);
+          const rel = String(body.path || '').replace(/^[/\\]+/, '');
+          if (!rel || !isEditableFile(rel)) {
+            sendJson(res, 403, { error: '安全策略：仅允许新建小程序源码文件（.wxml/.wxss/.js/.json/.wxs/.css/.md/.txt）' });
+            return;
+          }
+          const safePath = resolveSafeSubPath(projectDir, rel);
+          if (!safePath) {
+            sendJson(res, 403, { error: '安全策略：非法文件路径' });
+            return;
+          }
+          if (fs.existsSync(safePath)) {
+            sendJson(res, 409, { error: '文件已存在: ' + rel });
+            return;
+          }
+          const content = typeof body.content === 'string' ? body.content : '';
+          fs.mkdirSync(path.dirname(safePath), { recursive: true });
+          fs.writeFileSync(safePath, content, 'utf-8');
+          const normalizedRel = rel.split(path.sep).join('/');
+          if (/\.(wxml|wxss|js|json|wxs)$/i.test(normalizedRel)) {
+            rebuild(normalizedRel);
+          }
+          sendJson(res, 200, {
+            ok: true,
+            path: normalizedRel,
+            tree: buildProjectFileTree(projectDir),
+          });
+        } catch (err) {
+          sendJson(res, 400, { error: err.message });
+        }
         return;
       }
 
