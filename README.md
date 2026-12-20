@@ -14,7 +14,7 @@
 [![Dependencies](https://img.shields.io/badge/Dependencies-Zero-18181B.svg)](#快速上手)
 [![CI](https://img.shields.io/badge/CI-Ubuntu%20%7C%20Windows%20%7C%20macOS-18181B.svg)](./docs/ci-workflow.yml)
 
-**简体中文** | [English](./README.en.md) | [架构设计白皮书](./docs/architecture.md) | [npm 发布指南](./docs/npm-publish.md)
+**简体中文** | [English](./README.en.md) | [架构设计白皮书](./docs/architecture.md) | [安全与签名说明](./SECURITY.md) | [npm 发布指南](./docs/npm-publish.md)
 
 </div>
 
@@ -108,10 +108,11 @@ flowchart LR
 
 前往 [Releases 页面](https://github.com/liujinyang681-sudo/minideck/releases/latest) 按你的系统下载独立包：
 
-- **Windows 64位（免装 Node.js）**：下载 **`minideck-v1.3.0-windows-x64.exe`**，**直接双击即跑**（或把你的小程序文件夹直接拖到 `.exe` 图标上松手打开）！
-- **Windows 轻量版（x64 / ARM64）**：下载 `minideck-v1.3.0-windows-portable.zip`，解压后双击 `start.bat`（支持拖入小程序文件夹）。
-- **macOS（Apple Silicon M 系列 & Intel）**：下载 `minideck-v1.3.0-macos-universal.zip`，解压后运行 `./start.command`。
-- **Linux（x64 & ARM64）**：下载 `minideck-v1.3.0-linux-universal.tar.gz`，解压后运行 `./start.sh`。
+- **Windows 64位（免装 Node.js）**：下载 **`minideck-v1.3.1-windows-x64.exe`**，**直接双击即跑**（或把你的小程序文件夹直接拖到 `.exe` 图标上松手打开）！
+  > 若首次运行遇到 Windows SmartScreen “未知发布者”提示，点 **「更多信息 → 仍要运行」** 即可，运行前可用同页 `SHA256SUMS.txt` 校验文件完整性；若本机已装 Node.js，也可直接下载下方纯源码轻量包（零弹窗、全源码透明）。详见 [SECURITY.md](./SECURITY.md)。
+- **Windows 轻量版（x64 / ARM64）**：下载 `minideck-v1.3.1-windows-portable.zip`，解压后双击 `start.bat`（支持拖入小程序文件夹）。
+- **macOS（Apple Silicon M 系列 & Intel）**：下载 `minideck-v1.3.1-macos-universal.zip`，解压后运行 `./start.command`。
+- **Linux（x64 & ARM64）**：下载 `minideck-v1.3.1-linux-universal.tar.gz`，解压后运行 `./start.sh`。
 - 需要打包纯静态网页时，Windows 可直接双击或拖入文件夹到 `build.bat` 生成 `dist-wxa`。
 
 ### 方式 B：命令行启动

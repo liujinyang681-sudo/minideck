@@ -274,10 +274,13 @@ test('DevServer 目录浏览、文件树源码预览、项目热切换与界面�
     const badRead = await fetch(`${info.url}/__wxa__/api/file/read?path=../../package.json`);
     assert.equal(badRead.status, 404);
 
-    // 4. 热切换到临时小程序目录
+    // 4. 热切换到临时小程序目录（携带会话 CSRF 令牌）
+    const csrfToken = projRes.csrfToken;
+    assert.ok(csrfToken && csrfToken.length >= 32, '应返回高熵 CSRF 会话令牌');
+
     const switchRes = await fetch(`${info.url}/__wxa__/api/project/switch`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-MiniDeck-Token': csrfToken },
       body: JSON.stringify({ projectDir: tmpMiniapp }),
     }).then((r) => r.json());
     assert.equal(switchRes.ok, true);
@@ -286,10 +289,10 @@ test('DevServer 目录浏览、文件树源码预览、项目热切换与界面�
     const newManifest = await fetch(`${info.url}/__wxa__/manifest.json`).then((r) => r.json());
     assert.deepEqual(newManifest.pageRoutes, ['pages/home/home']);
 
-    // 5. 界面一键构建纯静态站点 API
+    // 5. 界面一键构建纯静态站点 API（携带会话 CSRF 令牌）
     const buildRes = await fetch(`${info.url}/__wxa__/api/build`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-MiniDeck-Token': csrfToken },
       body: JSON.stringify({ outDir: tmpBuildOut }),
     }).then((r) => r.json());
     assert.equal(buildRes.ok, true);

@@ -121,6 +121,7 @@
   var prefs = loadPrefs();
   var manifest = null;
   var projectInfo = null;
+  var csrfToken = '';
   var fsBrowserState = { current: '', parent: null, isMiniProgram: false, roots: [], directories: [] };
   var pageStack = [];
   var webviewSeq = 1;
@@ -292,9 +293,17 @@
       return;
     }
     fetch('/__wxa__/api/project')
-      .then(function (r) { return r.json(); })
+      .then(function (r) {
+        if (r.status === 403) {
+          document.getElementById('proj-current-dir').textContent = '局域网只读预览模式（本机磁盘管理接口已受安全策略保护）';
+          return null;
+        }
+        return r.json();
+      })
       .then(function (data) {
+        if (!data) return;
         projectInfo = data;
+        if (data.csrfToken) csrfToken = data.csrfToken;
         document.getElementById('topbar-project-name').textContent = data.name || 'miniapp';
         document.getElementById('sb-project').textContent = '项目: ' + (data.name || 'miniapp');
         document.getElementById('proj-current-dir').textContent = data.projectDir || '';
@@ -377,7 +386,7 @@
   function switchProjectDir(targetDir) {
     fetch('/__wxa__/api/project/switch', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-MiniDeck-Token': csrfToken },
       body: JSON.stringify({ projectDir: targetDir }),
     })
       .then(function (r) { return r.json(); })
@@ -515,7 +524,7 @@
       return;
     }
     showToast('正在呼出系统文件夹选择弹窗...', 1500);
-    fetch('/__wxa__/api/fs/pick-native', { method: 'POST' })
+    fetch('/__wxa__/api/fs/pick-native', { method: 'POST', headers: { 'X-MiniDeck-Token': csrfToken } })
       .then(function (r) { return r.json(); })
       .then(function (res) {
         if (res.error) {
@@ -1852,7 +1861,7 @@
     box.textContent = '正在构建纯静态站点...';
     fetch('/__wxa__/api/build', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-MiniDeck-Token': csrfToken },
       body: JSON.stringify({ outDir: outDir }),
     })
       .then(function (r) { return r.json(); })

@@ -280,11 +280,12 @@ test('[高并发与重度压测] 60 路并发 HTTP 请求 + 连续 8 次项目�
     const statuses = await Promise.all(reqs);
     assert.ok(statuses.every((s) => s === 200), `并发请求出现非 200 状态: ${statuses}`);
 
-    // 连续 8 次热切换项目（校验幂等与内存稳定）
+    // 连续 8 次热切换项目（携带有效 CSRF 令牌校验幂等与内存稳定）
+    const token = srv.getSessionToken();
     for (let i = 0; i < 8; i++) {
       const r = await fetch(`${info.url}/__wxa__/api/project/switch`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-MiniDeck-Token': token },
         body: JSON.stringify({ projectDir: DEMO_DIR }),
       });
       assert.equal(r.status, 200);
@@ -430,6 +431,58 @@ test('[局域网预览接口] GET /__wxa__/api/lan-info 返回端口、监听状
     assert.equal(lan.port, info.port);
     assert.equal(lan.lanExposed, true);
     assert.ok(Array.isArray(lan.addresses));
+  } finally {
+    await srv.close();
+  }
+});
+
+test('[纵深安全对抗] 拦截无 CSRF Token 写请求、跨站 Origin、云元数据 SSRF 与敏感密钥读取', async () => {
+  const srv = createDevServer({ projectDir: DEMO_DIR, port: 0, watch: false });
+  const info = await srv.start();
+  try {
+    // 1. 响应安全头校验
+    const homeResp = await fetch(`${info.url}/`);
+    assert.equal(homeResp.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(homeResp.headers.get('x-frame-options'), 'SAMEORIGIN');
+    assert.equal(homeResp.headers.get('referrer-policy'), 'no-referrer');
+
+    // 2. 无 CSRF Token 调用写接口必须返回 403
+    const noTokenSwitch = await fetch(`${info.url}/__wxa__/api/project/switch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ projectDir: DEMO_DIR }),
+    });
+    assert.equal(noTokenSwitch.status, 403);
+
+    const badTokenBuild = await fetch(`${info.url}/__wxa__/api/build`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-MiniDeck-Token': 'forged_token' },
+      body: JSON.stringify({ outDir: 'dist-forged' }),
+    });
+    assert.equal(badTokenBuild.status, 403);
+
+    // 3. 跨站恶意 Origin 访问本机管理接口必须返回 403
+    const crossOrigin = await fetch(`${info.url}/__wxa__/api/fs/list`, {
+      headers: { Origin: 'https://evil-attacker.example' },
+    });
+    assert.equal(crossOrigin.status, 403);
+
+    // 4. 云元数据 SSRF 代理请求必须被拦截返回 403
+    const ssrfMeta = await fetch(
+      `${info.url}/__wxa__/proxy/${encodeURIComponent('http://169.254.169.254/latest/meta-data/')}`
+    );
+    assert.equal(ssrfMeta.status, 403);
+
+    const ssrfAlibaba = await fetch(
+      `${info.url}/__wxa__/proxy/${encodeURIComponent('http://100.100.100.200/latest/meta-data/')}`
+    );
+    assert.equal(ssrfAlibaba.status, 403);
+
+    // 5. 敏感凭证文件（.env / .pem / .key）禁止通过源码预览 API 读取
+    for (const sensitive of ['.env', '.env.production', 'cert.pem', 'server.key', 'id_rsa']) {
+      const resp = await fetch(`${info.url}/__wxa__/api/file/read?path=${encodeURIComponent(sensitive)}`);
+      assert.equal(resp.status, 403, `应禁止读取敏感文件: ${sensitive}`);
+    }
   } finally {
     await srv.close();
   }

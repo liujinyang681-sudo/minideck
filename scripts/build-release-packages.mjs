@@ -118,6 +118,7 @@ function buildNativeSingleExecutable() {
     'packages/compiler/project.js',
     'packages/compiler/index.js',
     'packages/extractor/index.js',
+    'packages/core/security.js',
     'packages/core/fs-api.js',
     'packages/core/builder.js',
     'packages/core/server.js',

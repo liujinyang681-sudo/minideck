@@ -12,6 +12,14 @@ import {
   pickNativeFolderDialog,
 } from './fs-api.js';
 import { buildStaticProject, RUNTIME_DIR } from './builder.js';
+import {
+  createSessionToken,
+  isLoopbackRequest,
+  isSameOriginAllowed,
+  isSensitiveFile,
+  checkProxyTargetSafety,
+  SECURITY_HEADERS,
+} from './security.js';
 
 export { buildStaticProject };
 
@@ -47,6 +55,7 @@ function getLanAddresses() {
 function sendJson(res, status, data) {
   if (res.writableEnded) return;
   res.writeHead(status, {
+    ...SECURITY_HEADERS,
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
   });
@@ -76,8 +85,10 @@ function readJsonBody(req) {
 }
 
 /**
- * 代理小程序 wx.request() 的跨域 HTTP/HTTPS 请求，带 15s 超时与错误兜底。
+ * 代理小程序 wx.request() 的跨域 HTTP/HTTPS 请求，带 SSRF 防护、15s 超时与 20MB 体积上限。
  */
+const MAX_PROXY_BYTES = 20 * 1024 * 1024;
+
 function handleProxyRequest(req, res, encodedTarget) {
   let targetUrl;
   try {
@@ -87,8 +98,9 @@ function handleProxyRequest(req, res, encodedTarget) {
     return;
   }
 
-  if (targetUrl.protocol !== 'http:' && targetUrl.protocol !== 'https:') {
-    sendJson(res, 400, { error: '仅支持 http/https 协议代理' });
+  const safety = checkProxyTargetSafety(targetUrl);
+  if (!safety.allowed) {
+    sendJson(res, 403, { error: safety.reason || '代理目标被安全策略拦截' });
     return;
   }
 
@@ -97,16 +109,27 @@ function handleProxyRequest(req, res, encodedTarget) {
   delete headers.host;
   delete headers.origin;
   delete headers.referer;
+  delete headers['x-minideck-token'];
 
   const proxyReq = client.request(
     targetUrl,
     { method: req.method, headers, timeout: 15000 },
     (proxyRes) => {
       if (res.writableEnded) return;
-      const respHeaders = { ...proxyRes.headers };
+      const respHeaders = { ...proxyRes.headers, ...SECURITY_HEADERS };
       respHeaders['access-control-allow-origin'] = '*';
       delete respHeaders['content-security-policy'];
       res.writeHead(proxyRes.statusCode || 502, respHeaders);
+
+      let received = 0;
+      proxyRes.on('data', (chunk) => {
+        received += chunk.length;
+        if (received > MAX_PROXY_BYTES) {
+          proxyReq.destroy(new Error('代理响应体超过 20MB 上限'));
+          proxyRes.destroy();
+          if (!res.writableEnded) res.end();
+        }
+      });
       proxyRes.pipe(res);
     }
   );
@@ -130,6 +153,7 @@ function sendEmbeddedRuntime(res, relPath) {
   if (!Object.prototype.hasOwnProperty.call(embedded, key)) return false;
   const ext = path.extname(key).toLowerCase();
   res.writeHead(200, {
+    ...SECURITY_HEADERS,
     'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
     'Cache-Control': 'no-store',
   });
@@ -146,17 +170,18 @@ function sendSafeFile(res, rootDir, relPath) {
   }
   const safePath = resolveSafeSubPath(rootDir, relPath);
   if (!safePath) {
-    res.writeHead(403);
+    res.writeHead(403, SECURITY_HEADERS);
     res.end('Forbidden');
     return;
   }
   if (!fs.existsSync(safePath) || fs.statSync(safePath).isDirectory()) {
-    res.writeHead(404);
+    res.writeHead(404, SECURITY_HEADERS);
     res.end('Not Found');
     return;
   }
   const ext = path.extname(safePath).toLowerCase();
   res.writeHead(200, {
+    ...SECURITY_HEADERS,
     'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
     'Cache-Control': 'no-store',
   });
@@ -178,6 +203,7 @@ export function createDevServer(options = {}) {
   const enableWatch = options.watch !== false;
 
   const adapter = resolveRuntimeAdapter(options);
+  const sessionToken = createSessionToken();
   let compiled = compileProject(projectDir);
   let bundledJs = bundleJsModules(compiled.jsModules, compiled.setupCode);
   let lastCompileError = null;
@@ -296,7 +322,24 @@ export function createDevServer(options = {}) {
         return;
       }
 
+      function guardLocalAdminApi(requireCsrf) {
+        if (!isLoopbackRequest(req)) {
+          sendJson(res, 403, { error: '安全策略：文件系统与构建接口仅限本机 (127.0.0.1) 访问，局域网设备仅允许预览' });
+          return false;
+        }
+        if (!isSameOriginAllowed(req)) {
+          sendJson(res, 403, { error: '安全策略：已拦截跨站 Origin 请求' });
+          return false;
+        }
+        if (requireCsrf && req.headers['x-minideck-token'] !== sessionToken) {
+          sendJson(res, 403, { error: '安全策略：缺少或无效的 X-MiniDeck-Token 会话令牌' });
+          return false;
+        }
+        return true;
+      }
+
       if (pathname === '/__wxa__/api/project' && req.method === 'GET') {
+        if (!guardLocalAdminApi(false)) return;
         sendJson(res, 200, {
           projectDir,
           name: path.basename(projectDir),
@@ -306,12 +349,14 @@ export function createDevServer(options = {}) {
           hasSetup: compiled.hasSetup,
           lastCompileError,
           recentProjects,
+          csrfToken: sessionToken,
           tree: buildProjectFileTree(projectDir),
         });
         return;
       }
 
       if (pathname === '/__wxa__/api/fs/list' && req.method === 'GET') {
+        if (!guardLocalAdminApi(false)) return;
         try {
           const dirParam = reqUrl.searchParams.get('dir') || projectDir;
           sendJson(res, 200, listDirectoryEntries(dirParam));
@@ -322,6 +367,7 @@ export function createDevServer(options = {}) {
       }
 
       if (pathname === '/__wxa__/api/fs/pick-native' && req.method === 'POST') {
+        if (!guardLocalAdminApi(true)) return;
         try {
           const selected = await pickNativeFolderDialog(projectDir);
           sendJson(res, 200, {
@@ -336,6 +382,7 @@ export function createDevServer(options = {}) {
       }
 
       if (pathname === '/__wxa__/api/project/switch' && req.method === 'POST') {
+        if (!guardLocalAdminApi(true)) return;
         try {
           const body = await readJsonBody(req);
           if (!body.projectDir) {
@@ -351,7 +398,12 @@ export function createDevServer(options = {}) {
       }
 
       if (pathname === '/__wxa__/api/file/read' && req.method === 'GET') {
+        if (!guardLocalAdminApi(false)) return;
         const rel = reqUrl.searchParams.get('path') || '';
+        if (isSensitiveFile(rel)) {
+          sendJson(res, 403, { error: '安全策略：禁止通过源码预览读取敏感凭证/密钥文件' });
+          return;
+        }
         const safePath = resolveSafeSubPath(projectDir, rel);
         if (!safePath || !fs.existsSync(safePath) || fs.statSync(safePath).isDirectory()) {
           sendJson(res, 404, { error: '文件不存在或无权读取' });
@@ -371,6 +423,7 @@ export function createDevServer(options = {}) {
       }
 
       if (pathname === '/__wxa__/api/build' && req.method === 'POST') {
+        if (!guardLocalAdminApi(true)) return;
         try {
           const body = await readJsonBody(req);
           const outDir = body.outDir
@@ -435,6 +488,7 @@ export function createDevServer(options = {}) {
   return {
     server,
     adapter,
+    getSessionToken: () => sessionToken,
     getCompiled: () => compiled,
     getProjectDir: () => projectDir,
     switchProject,

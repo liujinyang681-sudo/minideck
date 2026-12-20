@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.3.1] - 2026-12-20
+
+### Security & Signing
+- 新增核心纵深安全模块（`packages/core/security.js`）：
+  - **局域网隔离保护**：允许同一 WiFi 手机扫码预览，但本机文件系统管理、项目切换与构建接口严格限制仅限本机环回（`127.0.0.1` / `::1`）访问。
+  - **CSRF 会话令牌防护**：所有 `POST /__wxa__/api/*` 写操作强制校验 192-bit 随机 `X-MiniDeck-Token` 与 `Origin/Host` 同源匹配。
+  - **CORS 代理 SSRF 防护与体积上限**：拦截云元数据服务地址（`169.254.169.254`、`metadata.google.internal`、`100.100.100.200` 等）并限制 20MB 响应体上限。
+  - **敏感凭证屏蔽**：源码预览接口禁止读取 `.env`、`.env.*`、`.pem`、`.key`、`.pfx`、`id_rsa` 等密钥文件。
+  - **全站 HTTP 安全响应头**：自动附加 `X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN` 与 `Referrer-Policy: no-referrer`。
+- 新增 Windows Authenticode 代码签名脚本（`scripts/sign-windows.ps1`，支持商业 PFX 证书 + RFC 3161 时间戳及本机自签名测试）与标准安全文档 `SECURITY.md`。
+
 ## [1.3.0] - 2026-12-20
 
 ### Added
