@@ -108,10 +108,27 @@ function handleProxyRequest(req, res, encodedTarget) {
   req.pipe(proxyReq);
 }
 
+function sendEmbeddedRuntime(res, relPath) {
+  const embedded = globalThis.__MINIDECK_EMBEDDED_RUNTIME__;
+  if (!embedded) return false;
+  const key = String(relPath || '').replace(/^[/\\]+/, '');
+  if (!Object.prototype.hasOwnProperty.call(embedded, key)) return false;
+  const ext = path.extname(key).toLowerCase();
+  res.writeHead(200, {
+    'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+    'Cache-Control': 'no-store',
+  });
+  res.end(embedded[key]);
+  return true;
+}
+
 /**
  * 安全发送静态文件，严格防止路径穿越与同前缀兄弟目录绕过。
  */
 function sendSafeFile(res, rootDir, relPath) {
+  if (rootDir === RUNTIME_DIR && sendEmbeddedRuntime(res, relPath)) {
+    return;
+  }
   const safePath = resolveSafeSubPath(rootDir, relPath);
   if (!safePath) {
     res.writeHead(403);

@@ -1,0 +1,53 @@
+name: Multi-Platform Release Build
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-binaries:
+    name: Build ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: Windows x64
+          - os: windows-11-arm
+            label: Windows ARM64
+          - os: macos-14
+            label: macOS Apple Silicon (ARM64)
+          - os: macos-13
+            label: macOS Intel (x64)
+          - os: ubuntu-latest
+            label: Linux x64
+          - os: ubuntu-24.04-arm
+            label: Linux ARM64
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24+ (SEA Support)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Run full tests
+        run: node --test tests/*.test.js
+
+      - name: Build native single executable
+        run: node ./scripts/build-release-packages.mjs --only-bin
+
+      - name: Upload release asset
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${GITHUB_REF_NAME}" dist-release/minideck-* --clobber

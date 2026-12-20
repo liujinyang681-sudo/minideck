@@ -19,13 +19,29 @@ function openBrowser(url) {
 }
 
 /**
+ * 生成三层多端口候选序列：
+ * 1. 首选端口及紧邻 20 个连续端口
+ * 2. 跨段常用备用端口池（避免整段被 Hyper-V / WSL2 保留）
+ * 3. 终极兜底 port: 0（由操作系统内核自动分配 100% 空闲端口）
+ */
+function buildCandidatePorts(preferredPort) {
+  const base = Number.isInteger(preferredPort) && preferredPort > 0 && preferredPort < 65535 ? preferredPort : 5173;
+  const set = new Set();
+  for (let i = 0; i < 20; i++) {
+    if (base + i < 65535) set.add(base + i);
+  }
+  [3000, 3001, 8080, 8081, 8888, 9000, 9527, 15173, 25173, 35173, 0].forEach((p) => set.add(p));
+  return Array.from(set);
+}
+
+/**
  * 解析命令行参数（dev/build、目录、--port、--host、--out、--open）。
  */
 function parseArgs(argv) {
   const args = argv.slice(2);
   let command = 'dev';
-  let targetDir = '.';
-  let port = 5173;
+  let targetDir = '';
+  let port = Number(process.env.MINIDECK_PORT) || 5173;
   let host = '127.0.0.1';
   let outDir = '';
   let open = false;
@@ -41,6 +57,8 @@ function parseArgs(argv) {
       outDir = args[++i];
     } else if (token === '--open' || token === '-o') {
       open = true;
+    } else if (token === '--no-open') {
+      open = false;
     } else if (token === '-h' || token === '--help') {
       return { help: true };
     } else {
@@ -83,25 +101,40 @@ async function main() {
     return;
   }
 
-  const projectDir = path.resolve(opts.targetDir);
+  const isSeaEmbedded = Boolean(globalThis.__MINIDECK_ENSURE_DEMO_DIR__);
+  let resolvedInputDir = opts.targetDir;
+  if (!resolvedInputDir) {
+    if (isSeaEmbedded) {
+      resolvedInputDir = globalThis.__MINIDECK_ENSURE_DEMO_DIR__();
+      if (!process.argv.slice(2).includes('--no-open')) opts.open = true;
+    } else {
+      resolvedInputDir = '.';
+    }
+  } else if (isSeaEmbedded && process.argv.length === 3 && opts.command === 'dev') {
+    // Windows 下将文件夹直接拖拽到 .exe 图标上时自动打开浏览器
+    opts.open = true;
+  }
+
+  const projectDir = path.resolve(resolvedInputDir);
 
   if (opts.command === 'build') {
     const outDir = opts.outDir ? path.resolve(opts.outDir) : path.join(projectDir, 'dist-wxa');
     const summary = buildStaticProject(projectDir, outDir);
     console.log(
-      `[wxa-runner] 纯静态站点构建完成: ${summary.outDir}\n` +
+      `[MiniDeck] 纯静态站点构建完成: ${summary.outDir}\n` +
         `  入口:   index.html（可直接部署到 Nginx / Vercel / GitHub Pages）\n` +
         `  页面:   ${summary.pages} | 自定义组件: ${summary.components} | JS 模块: ${summary.jsModules}`
     );
     return;
   }
 
+  const candidates = buildCandidatePorts(opts.port);
   let activePort = opts.port;
   let devServer = null;
   let info = null;
 
-  for (let attempt = 0; attempt < 20; attempt++) {
-    const candidatePort = opts.port + attempt;
+  for (let idx = 0; idx < candidates.length; idx++) {
+    const candidatePort = candidates[idx];
     const srv = createDevServer({
       projectDir,
       port: candidatePort,
@@ -115,7 +148,8 @@ async function main() {
       break;
     } catch (err) {
       await srv.close().catch(() => {});
-      if (err && err.code === 'EADDRINUSE' && attempt < 19) {
+      const retryable = err && (err.code === 'EADDRINUSE' || err.code === 'EACCES');
+      if (retryable && idx < candidates.length - 1) {
         continue;
       }
       throw err;
@@ -123,7 +157,7 @@ async function main() {
   }
 
   const compiled = devServer.getCompiled();
-  const portHint = activePort !== opts.port ? ` (原端口 ${opts.port} 已占用，已自动切换)` : '';
+  const portHint = activePort !== opts.port ? ` (原端口 ${opts.port} 不可用，已自动切换至 ${activePort})` : '';
 
   console.log(`
 [MiniDeck] 开发服务器已启动

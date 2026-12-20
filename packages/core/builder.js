@@ -61,13 +61,25 @@ export function buildStaticProject(projectDir, outDir) {
     2
   );
 
-  fs.copyFileSync(path.join(RUNTIME_DIR, 'shell.html'), path.join(targetDir, 'index.html'));
-  fs.copyFileSync(path.join(RUNTIME_DIR, 'service.html'), path.join(wxaDir, 'service.html'));
-  fs.copyFileSync(path.join(RUNTIME_DIR, 'webview.html'), path.join(wxaDir, 'webview.html'));
+  const embedded = globalThis.__MINIDECK_EMBEDDED_RUNTIME__;
+  if (embedded) {
+    fs.writeFileSync(path.join(targetDir, 'index.html'), embedded['shell.html'], 'utf-8');
+    fs.writeFileSync(path.join(wxaDir, 'service.html'), embedded['service.html'], 'utf-8');
+    fs.writeFileSync(path.join(wxaDir, 'webview.html'), embedded['webview.html'], 'utf-8');
+    for (const [name, content] of Object.entries(embedded)) {
+      if (name.endsWith('.js') || name.endsWith('.css') || name.endsWith('.json')) {
+        fs.writeFileSync(path.join(runtimeOutDir, name), content, 'utf-8');
+      }
+    }
+  } else {
+    fs.copyFileSync(path.join(RUNTIME_DIR, 'shell.html'), path.join(targetDir, 'index.html'));
+    fs.copyFileSync(path.join(RUNTIME_DIR, 'service.html'), path.join(wxaDir, 'service.html'));
+    fs.copyFileSync(path.join(RUNTIME_DIR, 'webview.html'), path.join(wxaDir, 'webview.html'));
 
-  for (const name of fs.readdirSync(RUNTIME_DIR)) {
-    if (name.endsWith('.js') || name.endsWith('.css') || name.endsWith('.json')) {
-      fs.copyFileSync(path.join(RUNTIME_DIR, name), path.join(runtimeOutDir, name));
+    for (const name of fs.readdirSync(RUNTIME_DIR)) {
+      if (name.endsWith('.js') || name.endsWith('.css') || name.endsWith('.json')) {
+        fs.copyFileSync(path.join(RUNTIME_DIR, name), path.join(runtimeOutDir, name));
+      }
     }
   }
 

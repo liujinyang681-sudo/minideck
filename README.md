@@ -87,12 +87,15 @@ flowchart LR
 
 环境要求：**Node.js >= 18**（零第三方依赖）。
 
-### 方式 A：双击一键启动（小白最推荐）
+### 方式 A：直接下载分系统发行包（小白最推荐）
 
-1. 点击本页右上角绿色 **`<> Code` → `Download ZIP`** 下载并解压；
-2. **Windows**：直接**双击 `start.bat`**（自动启动并弹出浏览器；还支持**把你自己的小程序文件夹直接拖到 `start.bat` 图标上松手打开**！）；
-3. **macOS / Linux**：双击或运行 `./start.command`；
-4. 需要打包纯静态网页时，直接**双击或拖入文件夹到 `build.bat`** 即可生成 `dist-wxa`。
+前往 [Releases 页面](https://github.com/liujinyang681-sudo/minideck/releases/latest) 按你的系统下载独立包：
+
+- **Windows 64位（免装 Node.js）**：下载 **`minideck-v1.2.0-windows-x64.exe`**，**直接双击即跑**（或把你的小程序文件夹直接拖到 `.exe` 图标上松手打开）！
+- **Windows 轻量版（x64 / ARM64）**：下载 `minideck-v1.2.0-windows-portable.zip`，解压后双击 `start.bat`（支持拖入小程序文件夹）。
+- **macOS（Apple Silicon M 系列 & Intel）**：下载 `minideck-v1.2.0-macos-universal.zip`，解压后运行 `./start.command`。
+- **Linux（x64 & ARM64）**：下载 `minideck-v1.2.0-linux-universal.tar.gz`，解压后运行 `./start.sh`。
+- 需要打包纯静态网页时，Windows 可直接双击或拖入文件夹到 `build.bat` 生成 `dist-wxa`。
 
 ### 方式 B：命令行启动
 
