@@ -83,19 +83,28 @@ flowchart LR
 
 ---
 
-## 快速上手（30 秒运行）
+## 快速上手（双击即用，无需 `npm install`）
 
-无需 `npm install`（仅需 Node.js >= 18）：
+环境要求：**Node.js >= 18**（零第三方依赖）。
+
+### 方式 A：双击一键启动（小白最推荐）
+
+1. 点击本页右上角绿色 **`<> Code` → `Download ZIP`** 下载并解压；
+2. **Windows**：直接**双击 `start.bat`**（自动启动并弹出浏览器；还支持**把你自己的小程序文件夹直接拖到 `start.bat` 图标上松手打开**！）；
+3. **macOS / Linux**：双击或运行 `./start.command`；
+4. 需要打包纯静态网页时，直接**双击或拖入文件夹到 `build.bat`** 即可生成 `dist-wxa`。
+
+### 方式 B：命令行启动
 
 ```bash
 # 1. 克隆仓库
 git clone https://github.com/liujinyang681-sudo/minideck.git
 cd minideck
 
-# 2. 运行全部 15 项自动化与重度压力测试
+# 2. 运行全部 16 项自动化与重度压力测试
 node --test tests/*.test.js
 
-# 3. 启动内置示例小程序（加 --open 自动打开浏览器）
+# 3. 启动内置示例小程序（加 --open 自动打开浏览器，端口冲突自动避让）
 node ./packages/cli/bin/wxa-runner.js dev ./examples/demo-miniapp --port 5173 --open
 ```
 

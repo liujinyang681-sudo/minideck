@@ -34,18 +34,14 @@ Building upon that insight, **MiniDeck** is a **100% clean-room, zero-dependency
 
 Requires **Node.js >= 18**. Zero `npm install` needed:
 
+- **One-Click Launch (Recommended)**:
+  - **Windows**: Double-click `start.bat` (or drag & drop any Mini Program folder directly onto `start.bat`!). Double-click `build.bat` to export a standalone static web bundle.
+  - **macOS / Linux**: Double-click or run `./start.command`.
+
 ```bash
-# Run all 15 unit, security, and stress tests
+# Or launch via CLI:
 node --test tests/*.test.js
-
-# Start the workbench with the demo Mini Program
 node ./packages/cli/bin/wxa-runner.js dev ./examples/demo-miniapp --port 5173 --open
-
-# Or point to your own Mini Program / uni-app / Taro build output
-node ./packages/cli/bin/wxa-runner.js dev /path/to/your-miniapp --port 5173
-
-# Build a standalone static web bundle
-node ./packages/cli/bin/wxa-runner.js build ./examples/demo-miniapp --out ./dist-demo
 ```
 
 ## License

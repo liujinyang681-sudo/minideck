@@ -96,19 +96,38 @@ async function main() {
     return;
   }
 
-  const devServer = createDevServer({
-    projectDir,
-    port: opts.port,
-    host: opts.host,
-    watch: true,
-  });
+  let activePort = opts.port;
+  let devServer = null;
+  let info = null;
 
-  const info = await devServer.start();
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const candidatePort = opts.port + attempt;
+    const srv = createDevServer({
+      projectDir,
+      port: candidatePort,
+      host: opts.host,
+      watch: true,
+    });
+    try {
+      info = await srv.start();
+      devServer = srv;
+      activePort = info.port;
+      break;
+    } catch (err) {
+      await srv.close().catch(() => {});
+      if (err && err.code === 'EADDRINUSE' && attempt < 19) {
+        continue;
+      }
+      throw err;
+    }
+  }
+
   const compiled = devServer.getCompiled();
+  const portHint = activePort !== opts.port ? ` (原端口 ${opts.port} 已占用，已自动切换)` : '';
 
   console.log(`
-[wxa-runner] 开发服务器已启动
-  地址:   ${info.url}
+[MiniDeck] 开发服务器已启动
+  地址:   ${info.url}${portHint}
   项目:   ${projectDir}
   运行时: ${info.adapter.label}
   页面数: ${compiled.pageRoutes.length} (${compiled.pageRoutes.join(', ')})
