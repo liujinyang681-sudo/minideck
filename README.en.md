@@ -69,7 +69,7 @@ Requires **Node.js >= 18** (or download standalone Windows `.exe` packages for *
 
 ```bash
 # Run all 29 automated, DOM diff, npm/ESM & security tests:
-node --test tests
+npm test
 
 # Launch Studio (editable) or Preview (read-only):
 node ./packages/cli/bin/wxa-runner.js dev ./examples/demo-miniapp --edition studio --port 5173 --open

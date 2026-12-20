@@ -35,7 +35,7 @@
     "dev:preview": "node ./packages/cli/bin/wxa-runner.js dev ./examples/demo-miniapp --edition preview --open",
     "build": "node ./packages/cli/bin/wxa-runner.js build ./examples/demo-miniapp",
     "build:release": "node ./scripts/build-release-packages.mjs",
-    "test": "node --test tests"
+    "test": "node --test tests/wxa-runner.test.js tests/stress-and-edge.test.js"
   },
   "engines": {
     "node": ">=18.0.0"
