@@ -146,7 +146,7 @@ git clone https://github.com/liujinyang681-sudo/minideck.git
 cd minideck
 
 # 2. 运行全部 29 项自动化、增量 Diff、生态兼容与安全对抗测试
-node --test tests/*.test.js
+node --test tests
 
 # 3. 启动 Studio 代码编辑版（默认，端口冲突自动避让）
 node ./packages/cli/bin/wxa-runner.js dev ./examples/demo-miniapp --edition studio --port 5173 --open
