@@ -20,7 +20,8 @@
             <rect x="65" y="48" width="26" height="18" rx="3" fill="#07C160"/>
             <circle cx="54" cy="64" r="6" fill="#07C160" stroke="#18181B" stroke-width="3"/>
           </svg>
-          <span class="brand-name">MiniDeck</span>
+          <span class="brand-name" id="topbar-brand-name">MiniDeck</span>
+          <span class="tag" id="topbar-edition-badge">Studio</span>
         </div>
         <button class="project-picker-btn" id="btn-open-project-modal" title="选择本地小程序项目目录">
           <svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
@@ -227,8 +228,8 @@
                 <pre class="editor-gutter" id="editor-gutter" aria-hidden="true">1</pre>
                 <textarea class="editor-textarea" id="file-source-editor" spellcheck="false" placeholder="点击上方任意 .wxml / .wxss / .js / .json / .wxs 文件即可直接编辑并实时热更新..." readonly></textarea>
               </div>
-              <div class="editor-footer">
-                <div style="display:flex;align-items:center;gap:6px;">
+              <div class="editor-footer" id="editor-footer-bar">
+                <div style="display:flex;align-items:center;gap:6px;" id="editor-autosave-wrap">
                   <span style="color:var(--text-muted);">自动保存:</span>
                   <select class="editor-mini-select" id="editor-autosave-select" title="自动保存策略">
                     <option value="delay">停笔 1.5s</option>
@@ -450,7 +451,7 @@
                       <option value="off">极简无框纯视口</option>
                     </select>
                   </div>
-                  <div class="field-row">
+                  <div class="field-row" id="set-autosave-row">
                     <span class="field-label">源码编辑器自动保存</span>
                     <select class="ctrl-select" id="set-autosave">
                       <option value="delay">编辑停笔 1.5 秒自动保存（推荐）</option>

@@ -45,6 +45,9 @@ function parseArgs(argv) {
   let host = '0.0.0.0';
   let outDir = '';
   let open = false;
+  let edition =
+    globalThis.__MINIDECK_FIXED_EDITION__ ||
+    (process.env.MINIDECK_EDITION === 'preview' ? 'preview' : 'studio');
 
   const positional = [];
   for (let i = 0; i < args.length; i++) {
@@ -55,6 +58,13 @@ function parseArgs(argv) {
       host = args[++i];
     } else if (token === '--out' && args[i + 1]) {
       outDir = args[++i];
+    } else if (token === '--edition' && args[i + 1]) {
+      const val = args[++i].toLowerCase();
+      if (val === 'preview' || val === 'studio') edition = val;
+    } else if (token === '--preview' || token === '--readonly') {
+      edition = 'preview';
+    } else if (token === '--studio') {
+      edition = 'studio';
     } else if (token === '--open' || token === '-o') {
       open = true;
     } else if (token === '--no-open') {
@@ -77,20 +87,20 @@ function parseArgs(argv) {
     targetDir = positional[1];
   }
 
-  return { help: false, command, targetDir, port, host, outDir, open };
+  return { help: false, command, targetDir, port, host, outDir, open, edition };
 }
 
 function printHelp() {
   console.log(`
-MiniDeck - 微信小程序浏览器双线程工作台（零依赖开源版）
+MiniDeck - 微信小程序浏览器双线程工作台（双版本共享同一内核）
+
+版本模式：
+  --edition studio    代码编辑版（默认，含内置编辑器与自动保存热更新）
+  --edition preview   仅预览版（只读看源码，与原版定位一致，禁止网页写磁盘）
 
 用法：
-  minideck dev [项目目录] [--port 5173] [--host 127.0.0.1] [--open]
+  minideck dev [项目目录] [--edition studio|preview] [--port 5173] [--open]
   minideck build [项目目录] [--out ./dist]
-
-示例：
-  minideck dev ./examples/demo-miniapp --port 5173 --open
-  minideck build ./examples/demo-miniapp --out ./dist-demo
 `);
 }
 
@@ -140,6 +150,7 @@ async function main() {
       port: candidatePort,
       host: opts.host,
       watch: true,
+      edition: opts.edition,
     });
     try {
       info = await srv.start();
@@ -160,10 +171,13 @@ async function main() {
   const portHint = activePort !== opts.port ? ` (原端口 ${opts.port} 不可用，已自动切换至 ${activePort})` : '';
   const lanLine = info.lanUrls && info.lanUrls.length ? `\n  局域网: ${info.lanUrls[0]}（支持手机扫码真机预览）` : '';
 
+  const editionLabel = opts.edition === 'preview' ? 'MiniDeck Preview (仅预览只读版)' : 'MiniDeck Studio (内置代码编辑版)';
+
   console.log(`
-[MiniDeck] 开发服务器已启动
+[${editionLabel}] 开发服务器已启动
   本机:   ${info.url}${portHint}${lanLine}
   项目:   ${projectDir}
+  模式:   ${opts.edition} (${opts.edition === 'preview' ? '只读预览' : '可在线编辑与自动保存'})
   运行时: ${info.adapter.label}
   页面数: ${compiled.pageRoutes.length} (${compiled.pageRoutes.join(', ')})
   热更新: 已启用 (SSE /__wxa__/hmr, 支持 WXSS/WXML/JS 细粒度热替换)

@@ -123,6 +123,7 @@
   var manifest = null;
   var projectInfo = null;
   var csrfToken = '';
+  var currentEdition = 'studio';
   var fsBrowserState = { current: '', parent: null, isMiniProgram: false, roots: [], directories: [] };
   var pageStack = [];
   var webviewSeq = 1;
@@ -352,6 +353,32 @@
     });
   }
 
+  function applyEditionUi(edition) {
+    currentEdition = edition === 'preview' ? 'preview' : 'studio';
+    var isPreview = currentEdition === 'preview';
+    var badge = document.getElementById('topbar-edition-badge');
+    if (badge) {
+      badge.textContent = isPreview ? 'Preview' : 'Studio';
+      badge.className = 'tag' + (isPreview ? '' : ' ok');
+    }
+    document.title = isPreview
+      ? 'MiniDeck Preview - 微信小程序仅预览工作台'
+      : 'MiniDeck Studio - 微信小程序浏览器双线程 IDE';
+    var sbMode = document.getElementById('sb-mode');
+    if (sbMode && !(manifest && manifest.staticBuild)) {
+      sbMode.textContent = isPreview ? '版本: Preview (仅预览)' : '版本: Studio (可编辑)';
+    }
+
+    // Preview 仅预览版彻底隐藏写操作控件与自动保存设置，呈现极致干净只读界面
+    ['btn-new-file-toggle', 'btn-editor-revert', 'btn-editor-save', 'editor-autosave-wrap', 'set-autosave-row'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.style.display = isPreview ? 'none' : '';
+    });
+    var ta = document.getElementById('file-source-editor');
+    if (ta && isPreview) {
+      ta.placeholder = '当前为 MiniDeck Preview（仅预览版），点击上方文件即可只读查看源码；如需在线编辑与自动保存，请使用 MiniDeck Studio 版。';
+    }
+  }
   function renderFileTree(nodes) {
     var container = document.getElementById('file-tree-list');
     container.innerHTML = '';
@@ -2296,6 +2323,7 @@
           applyViewportLayout();
         }
         manifest = data;
+        applyEditionUi(manifest.edition || 'studio');
         if (manifest.projectName) {
           document.getElementById('topbar-project-name').textContent = manifest.projectName;
           document.getElementById('sb-project').textContent = '项目: ' + manifest.projectName;

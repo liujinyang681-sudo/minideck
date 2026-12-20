@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 setlocal
-title MiniDeck - 微信小程序浏览器双线程工作台
+title MiniDeck Studio (代码编辑版) - 微信小程序浏览器双线程工作台
 
 cd /d "%~dp0"
 
@@ -22,14 +22,15 @@ if "%TARGET_DIR%"=="" (
 
 echo.
 echo ============================================================
-echo   MiniDeck 正在启动...
+echo   MiniDeck Studio ^(代码编辑版^) 正在启动...
 echo   目标项目: %TARGET_DIR%
+echo   提示: 支持内置编辑与自动保存；如需纯预览只读版请运行 start-preview.bat
 echo   提示: 可直接将任意小程序文件夹拖拽到 start.bat 图标上打开
 echo   按 Ctrl + C 可随时停止服务
 echo ============================================================
 echo.
 
-node "%~dp0packages\cli\bin\wxa-runner.js" dev "%TARGET_DIR%" --port 5173 --open
+node "%~dp0packages\cli\bin\wxa-runner.js" dev "%TARGET_DIR%" --edition studio --port 5173 --open
 
 if errorlevel 1 (
   echo.

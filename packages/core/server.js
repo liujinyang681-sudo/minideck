@@ -202,6 +202,8 @@ export function createDevServer(options = {}) {
   const port = options.port ?? 5173;
   const host = options.host || '127.0.0.1';
   const enableWatch = options.watch !== false;
+  const edition = options.edition === 'preview' ? 'preview' : 'studio';
+  const allowEdit = edition === 'studio';
 
   const adapter = resolveRuntimeAdapter(options);
   const sessionToken = createSessionToken();
@@ -344,6 +346,8 @@ export function createDevServer(options = {}) {
         sendJson(res, 200, {
           projectDir,
           name: path.basename(projectDir),
+          edition,
+          allowEdit,
           pages: compiled.pageRoutes.length,
           components: Object.keys(compiled.components).length,
           jsModules: compiled.jsModules.length,
@@ -418,13 +422,17 @@ export function createDevServer(options = {}) {
         sendJson(res, 200, {
           path: rel,
           size: stat.size,
-          editable: isEditableFile(rel),
+          editable: allowEdit && isEditableFile(rel),
           content: fs.readFileSync(safePath, 'utf-8'),
         });
         return;
       }
 
       if (pathname === '/__wxa__/api/file/write' && req.method === 'POST') {
+        if (!allowEdit) {
+          sendJson(res, 403, { error: '当前运行为 MiniDeck Preview（仅预览版），已禁止通过网页修改本地源码' });
+          return;
+        }
         if (!guardLocalAdminApi(true)) return;
         try {
           const body = await readJsonBody(req);
@@ -462,6 +470,10 @@ export function createDevServer(options = {}) {
       }
 
       if (pathname === '/__wxa__/api/file/create' && req.method === 'POST') {
+        if (!allowEdit) {
+          sendJson(res, 403, { error: '当前运行为 MiniDeck Preview（仅预览版），已禁止通过网页新建文件' });
+          return;
+        }
         if (!guardLocalAdminApi(true)) return;
         try {
           const body = await readJsonBody(req);
@@ -517,6 +529,8 @@ export function createDevServer(options = {}) {
         sendJson(res, 200, {
           ...publicManifest,
           projectName: path.basename(projectDir),
+          edition,
+          allowEdit,
           adapter,
           lastCompileError,
         });
@@ -563,6 +577,7 @@ export function createDevServer(options = {}) {
   return {
     server,
     adapter,
+    edition,
     getSessionToken: () => sessionToken,
     getCompiled: () => compiled,
     getProjectDir: () => projectDir,
@@ -580,6 +595,8 @@ export function createDevServer(options = {}) {
             port: addr.port,
             lanUrls,
             adapter,
+            edition,
+            allowEdit,
           });
         });
       });

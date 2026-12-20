@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.4.1] - 2026-12-20
+
+### Added
+- **双版本发行体系（同源内核、同步更新）**：
+  - **MiniDeck Preview（仅预览版）**：还原原版 `wxa-runner` 的纯预览只读定位，在服务端内核层硬拦截 `/__wxa__/api/file/write` 与 `/__wxa__/api/file/create`（强制返回 `403`），前端自动隐藏新建/还原/保存/自动保存控件并在顶栏和底部状态栏清晰标示 `Preview`。
+  - **MiniDeck Studio（代码编辑版）**：在 Preview 全部功能之上开启内置代码编辑器、多模式自动保存回源文件与即时热更新。
+  - **单核同步构建与独立分发**：两个版本 100% 共用同一套底层运行时与编译器，未来功能升级与 Bug 修复自动保持同步；构建脚本一次同步产出 Studio 与 Preview 两套共 8 个分系统独立发行包（Windows 免 Node `.exe`、Windows 轻量版、macOS Universal、Linux Universal）及统一 `SHA256SUMS.txt`。
+  - 新增 `start-preview.bat` / `start-preview.command` / `start-preview.sh` 与 CLI `--edition preview|studio`（别名 `--preview` / `--readonly` / `--studio`）参数及双版本内核隔离自动化测试（总计 23 项测试全部通过）。
+
 ## [1.4.0] - 2026-12-20
 
 ### Added

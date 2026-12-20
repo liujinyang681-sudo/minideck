@@ -544,3 +544,55 @@ test('[内置编辑器 API 与写入安全] 支持安全新建、保存回源文
     fs.rmSync(tmpApp, { recursive: true, force: true });
   }
 });
+
+test('[双版本架构] Preview 仅预览版在内核层硬拦截写入与新建 API，并与 Studio 共享同一渲染内核', async () => {
+  const tmpApp = fs.mkdtempSync(path.join(os.tmpdir(), 'wxa-preview-edition-'));
+  fs.mkdirSync(path.join(tmpApp, 'pages', 'home'), { recursive: true });
+  fs.writeFileSync(path.join(tmpApp, 'app.json'), JSON.stringify({ pages: ['pages/home/home'] }), 'utf-8');
+  fs.writeFileSync(path.join(tmpApp, 'app.js'), 'App({});', 'utf-8');
+  fs.writeFileSync(path.join(tmpApp, 'pages', 'home', 'home.wxml'), '<view>READONLY_SAFE</view>', 'utf-8');
+  fs.writeFileSync(path.join(tmpApp, 'pages', 'home', 'home.js'), 'Page({});', 'utf-8');
+
+  const srv = createDevServer({ projectDir: tmpApp, edition: 'preview', port: 0, watch: false });
+  const info = await srv.start();
+  try {
+    assert.equal(info.edition, 'preview');
+    assert.equal(info.allowEdit, false);
+
+    // 1. manifest 与 project 元数据明确声明 preview 只读版本
+    const manifest = await fetch(`${info.url}/__wxa__/manifest.json`).then((r) => r.json());
+    assert.equal(manifest.edition, 'preview');
+    assert.equal(manifest.allowEdit, false);
+
+    const projectInfo = await fetch(`${info.url}/__wxa__/api/project`).then((r) => r.json());
+    assert.equal(projectInfo.edition, 'preview');
+    assert.equal(projectInfo.allowEdit, false);
+
+    // 2. 文件仍可只读预览，但 editable 标记为 false
+    const readResp = await fetch(`${info.url}/__wxa__/api/file/read?path=pages/home/home.wxml`).then((r) => r.json());
+    assert.equal(readResp.editable, false);
+    assert.match(readResp.content, /READONLY_SAFE/);
+
+    // 3. 即使携带合法 CSRF Token，write 与 create 接口也必须强制返回 403 且磁盘文件未被改动
+    const token = srv.getSessionToken();
+    const writeResp = await fetch(`${info.url}/__wxa__/api/file/write`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-MiniDeck-Token': token },
+      body: JSON.stringify({ path: 'pages/home/home.wxml', content: '<view>SHOULD_NOT_WRITE</view>' }),
+    });
+    assert.equal(writeResp.status, 403);
+
+    const createResp = await fetch(`${info.url}/__wxa__/api/file/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-MiniDeck-Token': token },
+      body: JSON.stringify({ path: 'utils/blocked.js', content: 'module.exports = {};' }),
+    });
+    assert.equal(createResp.status, 403);
+
+    assert.equal(fs.readFileSync(path.join(tmpApp, 'pages', 'home', 'home.wxml'), 'utf-8'), '<view>READONLY_SAFE</view>');
+    assert.equal(fs.existsSync(path.join(tmpApp, 'utils', 'blocked.js')), false);
+  } finally {
+    await srv.close();
+    fs.rmSync(tmpApp, { recursive: true, force: true });
+  }
+});

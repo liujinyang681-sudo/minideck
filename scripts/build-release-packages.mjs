@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
- * MiniDeck 全平台发布包与原生单文件可执行程序 (Node.js SEA) 构建器。
- * 产出目录: dist-release/
- *   1. 当前平台原生单文件可执行程序（如 minideck-v1.2.0-windows-x64.exe，免装 Node.js 双击即跑）
- *   2. minideck-v1.2.0-windows-portable.zip（Windows 专用轻量包，仅含 .bat）
- *   3. minideck-v1.2.0-macos-universal.zip（macOS Apple Silicon + Intel 专用包，仅含 .command）
- *   4. minideck-v1.2.0-linux-universal.tar.gz（Linux x64 + ARM64 专用包，仅含 .sh）
- *   5. SHA256SUMS.txt（全部产物校验和）
+ * MiniDeck 双版本（Studio 代码编辑版 + Preview 仅预览版）同步发布打包器。
+ * 两套版本共享同一套底层内核，每次构建自动同步生成全平台独立发行包到 dist-release/：
+ *   - minideck-studio-<ver>-<os>-<arch>[.exe]   (Studio 单文件免 Node.js 版)
+ *   - minideck-preview-<ver>-<os>-<arch>[.exe]  (Preview 仅预览单文件免 Node.js 版)
+ *   - minideck-{studio,preview}-<ver>-windows-portable.zip
+ *   - minideck-{studio,preview}-<ver>-macos-universal.zip
+ *   - minideck-{studio,preview}-<ver>-linux-universal.tar.gz
+ *   - SHA256SUMS.txt
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -21,6 +22,7 @@ const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf-8')
 const VERSION = `v${pkg.version}`;
 const OUT_DIR = path.join(ROOT, 'dist-release');
 const ONLY_BIN = process.argv.includes('--only-bin');
+const EDITIONS = ['studio', 'preview'];
 
 function readText(rel) {
   return fs.readFileSync(path.join(ROOT, rel), 'utf-8');
@@ -31,21 +33,14 @@ function collectFilesMap(dirAbs, relBase = '', out = {}) {
     if (entry.name === 'node_modules' || entry.name === '.git' || entry.name.startsWith('dist')) continue;
     const full = path.join(dirAbs, entry.name);
     const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) {
-      collectFilesMap(full, rel, out);
-    } else {
-      out[rel] = fs.readFileSync(full, 'utf-8');
-    }
+    if (entry.isDirectory()) collectFilesMap(full, rel, out);
+    else out[rel] = fs.readFileSync(full, 'utf-8');
   }
   return out;
 }
 
-/**
- * 将简单的 ESM 模块转换为独立 CJS 函数体（针对本项目零外部依赖的干净源码）。
- */
-function esmToCjsBody(code, fileRel) {
+function esmToCjsBody(code) {
   let out = code.replace(/^#!.*\r?\n/, '');
-  // import foo from 'node:bar' 或 import { a, b } from './x.js'
   out = out.replace(/^import\s+\*\s+as\s+(\w+)\s+from\s+['"]([^'"]+)['"];?\s*$/gm, 'const $1 = __req("$2");');
   out = out.replace(/^import\s+(\w+)\s+from\s+['"]([^'"]+)['"];?\s*$/gm, 'const $1 = __req("$2");');
   out = out.replace(/^import\s*\{([\s\S]*?)\}\s*from\s+['"]([^'"]+)['"];?\s*$/gm, (_, names, spec) => {
@@ -58,14 +53,10 @@ function esmToCjsBody(code, fileRel) {
     return `const { ${mapped} } = __req("${spec}");`;
   });
 
-  // export { a, b } from './x.js'
   out = out.replace(/^export\s*\{([\s\S]*?)\}\s*from\s+['"]([^'"]+)['"];?\s*$/gm, (_, names, spec) => {
-    const items = names
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const lines = [`const __re_${Math.random().toString(36).slice(2, 7)} = __req("${spec}");`];
-    const tmpVar = lines[0].match(/const\s+(\w+)/)[1];
+    const items = names.split(',').map((s) => s.trim()).filter(Boolean);
+    const tmpVar = '__re_' + Math.random().toString(36).slice(2, 7);
+    const lines = [`const ${tmpVar} = __req("${spec}");`];
     for (const item of items) {
       const [orig, alias] = item.split(/\s+as\s+/).map((x) => x.trim());
       lines.push(`exports.${alias || orig} = ${tmpVar}.${orig};`);
@@ -73,7 +64,6 @@ function esmToCjsBody(code, fileRel) {
     return lines.join('\n');
   });
 
-  // export { a, b };
   out = out.replace(/^export\s*\{([\s\S]*?)\};?\s*$/gm, (_, names) => {
     return names
       .split(',')
@@ -86,13 +76,10 @@ function esmToCjsBody(code, fileRel) {
       .join('\n');
   });
 
-  // export function foo(...) / export async function foo(...) / export const foo = ...
   out = out.replace(/^export\s+(async\s+)?function\s+(\w+)/gm, '$1function $2');
   const fnNames = [...code.matchAll(/^export\s+(?:async\s+)?function\s+(\w+)/gm)].map((m) => m[1]);
   const constNames = [...code.matchAll(/^export\s+(?:const|let|var)\s+(\w+)/gm)].map((m) => m[1]);
   out = out.replace(/^export\s+(const|let|var)\s+(\w+)/gm, '$1 $2');
-
-  // 替换 import.meta.url（使用当前可执行文件绝对路径转为全平台合法 file:// URL）
   out = out.replace(/import\.meta\.url/g, '__nativeRequire("node:url").pathToFileURL(process.execPath).href');
 
   for (const name of [...fnNames, ...constNames]) {
@@ -101,15 +88,11 @@ function esmToCjsBody(code, fileRel) {
   return out;
 }
 
-/**
- * 构建自包含的单文件 CJS 入口（含全部后端源码 + 前端工作台 8 文件 + 内置演示小程序），
- * 并通过 Node.js 原生 --build-sea 编译为免依赖可执行文件。
- */
-function buildNativeSingleExecutable() {
+function buildNativeSingleExecutable(edition) {
   const platformName =
     process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'macos' : 'linux';
   const ext = process.platform === 'win32' ? '.exe' : '';
-  const binName = `minideck-${VERSION}-${platformName}-${process.arch}${ext}`;
+  const binName = `minideck-${edition}-${VERSION}-${platformName}-${process.arch}${ext}`;
   const outputExe = path.join(OUT_DIR, binName);
 
   const moduleFiles = [
@@ -135,11 +118,12 @@ function buildNativeSingleExecutable() {
   bundleLines.push('const __path = require("node:path");');
   bundleLines.push('const __fs = require("node:fs");');
   bundleLines.push('const __os = require("node:os");');
+  bundleLines.push(`globalThis.__MINIDECK_FIXED_EDITION__ = ${JSON.stringify(edition)};`);
   bundleLines.push(`globalThis.__MINIDECK_EMBEDDED_RUNTIME__ = ${JSON.stringify(runtimeFiles)};`);
   bundleLines.push(`const __EMBEDDED_DEMO__ = ${JSON.stringify(demoFiles)};`);
   bundleLines.push(`
 globalThis.__MINIDECK_ENSURE_DEMO_DIR__ = function() {
-  const demoRoot = __path.join(__os.tmpdir(), 'minideck-demo-${VERSION}');
+  const demoRoot = __path.join(__os.tmpdir(), 'minideck-${edition}-demo-${VERSION}');
   for (const [rel, content] of Object.entries(__EMBEDDED_DEMO__)) {
     const dest = __path.join(demoRoot, rel);
     if (!__fs.existsSync(dest)) {
@@ -181,43 +165,29 @@ function __load(id) {
 `);
 
   for (const rel of moduleFiles) {
-    const body = esmToCjsBody(readText(rel), rel);
+    const body = esmToCjsBody(readText(rel));
     bundleLines.push(`__mods[${JSON.stringify(rel)}] = function(__req, module, exports) {\n${body}\n};`);
   }
   bundleLines.push('__load("packages/cli/bin/wxa-runner.js");');
 
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'minideck-sea-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), `minideck-sea-${edition}-`));
   try {
-    const mainJs = path.join(tmpDir, 'minideck-sea-entry.cjs');
+    const mainJs = path.join(tmpDir, 'entry.cjs');
     const seaConfig = path.join(tmpDir, 'sea-config.json');
     fs.writeFileSync(mainJs, bundleLines.join('\n'), 'utf-8');
     fs.writeFileSync(
       seaConfig,
-      JSON.stringify(
-        {
-          main: mainJs,
-          output: outputExe,
-          disableExperimentalSEAWarning: true,
-        },
-        null,
-        2
-      ),
+      JSON.stringify({ main: mainJs, output: outputExe, disableExperimentalSEAWarning: true }, null, 2),
       'utf-8'
     );
-
     execFileSync(process.execPath, [`--build-sea=${seaConfig}`], { stdio: 'inherit' });
-    if (process.platform !== 'win32') {
-      fs.chmodSync(outputExe, 0o755);
-    }
+    if (process.platform !== 'win32') fs.chmodSync(outputExe, 0o755);
     return outputExe;
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 }
 
-/**
- * 复制公共源码并按系统生成独立干净的发行目录，避免不同系统启动脚本混杂。
- */
 function copyDirRecursive(src, dest) {
   fs.mkdirSync(dest, { recursive: true });
   for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
@@ -229,49 +199,53 @@ function copyDirRecursive(src, dest) {
   }
 }
 
-function stageOsBundle(stageRoot, osKind) {
-  const folder = path.join(stageRoot, `minideck-${VERSION}-${osKind}`);
+function stageOsBundle(stageRoot, edition, osKind) {
+  const folder = path.join(stageRoot, `minideck-${edition}-${VERSION}-${osKind}`);
   fs.mkdirSync(folder, { recursive: true });
 
-  const commonFiles = ['package.json', 'README.md', 'README.en.md', 'LICENSE', 'CHANGELOG.md'];
-  for (const f of commonFiles) {
+  for (const f of ['package.json', 'README.md', 'README.en.md', 'SECURITY.md', 'LICENSE', 'CHANGELOG.md']) {
     if (fs.existsSync(path.join(ROOT, f))) fs.copyFileSync(path.join(ROOT, f), path.join(folder, f));
   }
   for (const d of ['packages', 'examples', 'assets', 'docs']) {
     copyDirRecursive(path.join(ROOT, d), path.join(folder, d));
   }
 
+  const isPreview = edition === 'preview';
   if (osKind === 'windows') {
-    fs.copyFileSync(path.join(ROOT, 'start.bat'), path.join(folder, 'start.bat'));
+    fs.copyFileSync(
+      path.join(ROOT, isPreview ? 'start-preview.bat' : 'start.bat'),
+      path.join(folder, 'start.bat')
+    );
     fs.copyFileSync(path.join(ROOT, 'build.bat'), path.join(folder, 'build.bat'));
   } else if (osKind === 'macos') {
-    fs.copyFileSync(path.join(ROOT, 'start.command'), path.join(folder, 'start.command'));
+    fs.copyFileSync(
+      path.join(ROOT, isPreview ? 'start-preview.command' : 'start.command'),
+      path.join(folder, 'start.command')
+    );
   } else if (osKind === 'linux') {
-    fs.copyFileSync(path.join(ROOT, 'start.sh'), path.join(folder, 'start.sh'));
+    fs.copyFileSync(
+      path.join(ROOT, isPreview ? 'start-preview.sh' : 'start.sh'),
+      path.join(folder, 'start.sh')
+    );
   }
-
   return folder;
 }
 
-function createPlatformArchives() {
-  const tmpStage = fs.mkdtempSync(path.join(os.tmpdir(), 'minideck-pkgs-'));
-  const archives = [];
+function createPlatformArchives(edition) {
+  const tmpStage = fs.mkdtempSync(path.join(os.tmpdir(), `minideck-pkgs-${edition}-`));
   try {
-    const winDir = stageOsBundle(tmpStage, 'windows');
-    const macDir = stageOsBundle(tmpStage, 'macos');
-    const linDir = stageOsBundle(tmpStage, 'linux');
+    const winDir = stageOsBundle(tmpStage, edition, 'windows');
+    const macDir = stageOsBundle(tmpStage, edition, 'macos');
+    const linDir = stageOsBundle(tmpStage, edition, 'linux');
 
-    const winZip = path.join(OUT_DIR, `minideck-${VERSION}-windows-portable.zip`);
-    const macZip = path.join(OUT_DIR, `minideck-${VERSION}-macos-universal.zip`);
-    const linTgz = path.join(OUT_DIR, `minideck-${VERSION}-linux-universal.tar.gz`);
+    const winZip = path.join(OUT_DIR, `minideck-${edition}-${VERSION}-windows-portable.zip`);
+    const macZip = path.join(OUT_DIR, `minideck-${edition}-${VERSION}-macos-universal.zip`);
+    const linTgz = path.join(OUT_DIR, `minideck-${edition}-${VERSION}-linux-universal.tar.gz`);
 
-    // Windows 10/11、macOS、Linux 均自带 bsdtar / tar（支持 -a 打包 .zip 和 -czf 打包 .tar.gz）
     execFileSync('tar', ['-a', '-cf', winZip, '-C', tmpStage, path.basename(winDir)], { stdio: 'inherit' });
     execFileSync('tar', ['-a', '-cf', macZip, '-C', tmpStage, path.basename(macDir)], { stdio: 'inherit' });
     execFileSync('tar', ['-czf', linTgz, '-C', tmpStage, path.basename(linDir)], { stdio: 'inherit' });
-
-    archives.push(winZip, macZip, linTgz);
-    return archives;
+    return [winZip, macZip, linTgz];
   } finally {
     fs.rmSync(tmpStage, { recursive: true, force: true });
   }
@@ -287,20 +261,20 @@ function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const produced = [];
 
-  console.log(`[build-release] 1/2 正在编译当前平台独立可执行程序 (${process.platform}-${process.arch})...`);
-  const exePath = buildNativeSingleExecutable();
-  produced.push(exePath);
-
-  if (!ONLY_BIN) {
-    console.log('[build-release] 2/2 正在生成 Windows / macOS / Linux 独立系统发行包...');
-    produced.push(...createPlatformArchives());
+  for (const edition of EDITIONS) {
+    console.log(`[build-release] 正在编译 ${edition.toUpperCase()} 版独立可执行程序 (${process.platform}-${process.arch})...`);
+    produced.push(buildNativeSingleExecutable(edition));
+    if (!ONLY_BIN) {
+      console.log(`[build-release] 正在生成 ${edition.toUpperCase()} 版 Windows / macOS / Linux 独立发行包...`);
+      produced.push(...createPlatformArchives(edition));
+    }
   }
 
   const sums = produced.map((p) => `${sha256File(p)}  ${path.basename(p)}`).join('\n') + '\n';
   const sumFile = path.join(OUT_DIR, 'SHA256SUMS.txt');
   fs.writeFileSync(sumFile, sums, 'utf-8');
 
-  console.log('\n[build-release] 全部产物已生成：');
+  console.log('\n[build-release] 双版本全部产物已同步生成：');
   for (const p of [...produced, sumFile]) {
     const sizeMb = (fs.statSync(p).size / (1024 * 1024)).toFixed(2);
     console.log(`  - ${path.basename(p)} (${sizeMb} MB)`);
