@@ -1,0 +1,9 @@
+<view class="container">
+  <view class="card">
+    <view class="section-title">页面栈参数传递验证</view>
+    <view class="info-row"><text class="muted">来源页面：</text><text>{{from}}</text></view>
+    <view class="info-row"><text class="muted">接收到的计数：</text><text>{{count}}</text></view>
+    <view class="info-row"><text class="muted">当前页面栈深度：</text><text>{{stackDepth}}</text></view>
+    <button type="primary" bindtap="goBack" style="margin-top: 24rpx;">返回上一页 (navigateBack)</button>
+  </view>
+</view>

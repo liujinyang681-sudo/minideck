@@ -1,0 +1,13 @@
+<view class="container">
+  <view class="card">
+    <view class="section-title">架构原理说明</view>
+    <text class="desc">本项目复原了 wxa-runner 的双线程浏览器运行时架构：逻辑层（AppService）与视图层（WebView 栈）通过 WeixinJSBridge 隔离通信，无需启动微信开发者工具即可本地调试和自动化测试。</text>
+  </view>
+  <view class="card">
+    <view class="section-title">当前运行环境</view>
+    <view class="info-row"><text class="muted">平台：</text><text>{{sysInfo.platform}}</text></view>
+    <view class="info-row"><text class="muted">SDK：</text><text>{{sysInfo.SDKVersion}}</text></view>
+    <view class="info-row"><text class="muted">启动次数：</text><text>{{launchCount}}</text></view>
+    <view class="info-row"><text class="muted">Setup 钩子：</text><text>{{setupInjected ? '已注入' : '未注入'}}</text></view>
+  </view>
+</view>

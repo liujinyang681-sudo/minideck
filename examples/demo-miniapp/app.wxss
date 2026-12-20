@@ -1,0 +1,25 @@
+page {
+  background-color: #f3f3f5;
+  font-size: 28rpx;
+  color: #18181b;
+}
+
+.card {
+  background: #ffffff;
+  border: 1rpx solid #e4e4e7;
+  border-radius: 10rpx;
+  padding: 24rpx;
+  margin-bottom: 20rpx;
+}
+
+.section-title {
+  font-size: 28rpx;
+  font-weight: 600;
+  margin-bottom: 14rpx;
+  color: #18181b;
+}
+
+.muted {
+  color: #71717a;
+  font-size: 24rpx;
+}

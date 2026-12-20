@@ -1,0 +1,4 @@
+<view class="badge-box" bindtap="handleTap">
+  <text class="badge-title">{{title}}</text>
+  <text class="badge-sub">{{subtitle}}</text>
+</view>

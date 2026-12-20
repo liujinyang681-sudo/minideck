@@ -1,0 +1,68 @@
+.container {
+  padding: 20rpx;
+}
+
+.count-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12rpx;
+}
+
+.count-value {
+  font-size: 52rpx;
+  font-weight: 700;
+  color: #07c160;
+}
+
+.btn-group {
+  display: flex;
+  gap: 12rpx;
+}
+
+.mini-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.output-box {
+  margin-top: 14rpx;
+  padding: 14rpx;
+  background: #f4f4f5;
+  border: 1rpx solid #e4e4e7;
+  border-radius: 6rpx;
+  font-size: 22rpx;
+  color: #27272a;
+  word-break: break-all;
+}
+
+.input-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-bottom: 16rpx;
+}
+
+.input-row button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.todo-item {
+  padding: 14rpx 8rpx;
+  border-bottom: 1rpx solid #ececee;
+  font-size: 26rpx;
+  cursor: pointer;
+}
+
+.todo-item.done {
+  color: #a1a1aa;
+  text-decoration: line-through;
+}
+
+.action-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}

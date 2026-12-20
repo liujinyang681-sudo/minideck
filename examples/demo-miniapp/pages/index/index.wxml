@@ -1,0 +1,67 @@
+<view class="container">
+  <badge-card
+    title="WXA Runner 双线程运行时"
+    subtitle="点击触发自定义组件 triggerEvent · 视口可切手机/平板/自定义"
+    bindcardtap="onCardTap"
+  />
+
+  <view class="card">
+    <view class="section-title">计数器与 setData 同步</view>
+    <view class="count-row">
+      <text class="count-value">{{count}}</text>
+      <view class="btn-group">
+        <button size="mini" bindtap="decrement">-</button>
+        <button size="mini" type="primary" bindtap="increment">+1</button>
+      </view>
+    </view>
+    <text wx:if="{{count === 0}}" class="muted">点击按钮测试逻辑层到视图层的 JSBridge 同步</text>
+    <text wx:elif="{{count < 5}}" class="muted">已点击 {{count}} 次（低于 5 次）</text>
+    <text wx:else class="muted">已达到 {{count}} 次</text>
+  </view>
+
+  <view class="card">
+    <view class="section-title">Mock 请求与设备环境联动</view>
+    <view class="mini-actions">
+      <button size="mini" type="primary" bindtap="fetchMockProfile">请求 Mock API</button>
+      <button size="mini" bindtap="readViewportInfo">读取当前视口</button>
+      <button size="mini" bindtap="readLocation">读取模拟定位</button>
+      <button size="mini" bindtap="toggleBadge">{{badgeOn ? '清除角标' : '设置 Tab 角标'}}</button>
+    </view>
+    <view wx:if="{{apiOutput}}" class="output-box">
+      <text>{{apiOutput}}</text>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="section-title">待办列表（wx:for 与 bindinput）</view>
+    <view class="input-row">
+      <input
+        id="todo-input"
+        placeholder="输入待办事项..."
+        value="{{draft}}"
+        bindinput="onInput"
+      />
+      <button size="mini" type="primary" bindtap="addTodo">添加</button>
+    </view>
+    <view class="todo-list">
+      <view
+        wx:for="{{todos}}"
+        wx:key="id"
+        class="todo-item {{item.done ? 'done' : ''}}"
+        data-index="{{index}}"
+        bindtap="toggleTodo"
+      >
+        <text>{{item.done ? '[完成]' : '[待办]'}} {{item.title}}</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="section-title">原生 API 与页面栈路由</view>
+    <view class="action-grid">
+      <button type="primary" bindtap="goDetail">进入详情页 (navigateTo)</button>
+      <button bindtap="openModal">打开 Modal 弹窗</button>
+      <button bindtap="openSheet">打开 ActionSheet</button>
+    </view>
+  </view>
+</view>

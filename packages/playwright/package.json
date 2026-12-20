@@ -1,0 +1,7 @@
+{
+  "name": "@wxa-runner/playwright",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "./index.js",
+  "description": "Playwright 无头 E2E 测试辅助 Fixture（复原 @open-wxa/wxa-runner-playwright）"
+}

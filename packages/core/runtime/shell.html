@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MiniDeck - 微信小程序浏览器双线程工作台</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect x='6' y='6' width='116' height='116' rx='22' fill='%2318181B'/%3E%3Crect x='28' y='34' width='46' height='60' rx='6' fill='%23272A32' stroke='%23525763' stroke-width='3'/%3E%3Crect x='54' y='28' width='46' height='72' rx='8' fill='%2318181B' stroke='%2307C160' stroke-width='4'/%3E%3Crect x='64' y='50' width='26' height='16' rx='3' fill='%2307C160'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/__wxa__/runtime/shell.css" />
+</head>
+<body>
+  <div class="ide-root">
+    <!-- 顶部全局工具栏 -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <svg width="22" height="22" viewBox="0 0 128 128" fill="none" aria-hidden="true">
+            <rect x="6" y="6" width="116" height="116" rx="22" fill="#18181B" stroke="#2E3038" stroke-width="3"/>
+            <rect x="26" y="34" width="46" height="60" rx="6" fill="#272A32" stroke="#6B7280" stroke-width="3"/>
+            <rect x="54" y="26" width="48" height="76" rx="8" fill="#18181B" stroke="#07C160" stroke-width="5"/>
+            <rect x="65" y="48" width="26" height="18" rx="3" fill="#07C160"/>
+            <circle cx="54" cy="64" r="6" fill="#07C160" stroke="#18181B" stroke-width="3"/>
+          </svg>
+          <span class="brand-name">MiniDeck</span>
+        </div>
+        <button class="project-picker-btn" id="btn-open-project-modal" title="选择本地小程序项目目录">
+          <svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span class="proj-label" id="topbar-project-name">demo-miniapp</span>
+        </button>
+        <span class="hmr-pill" id="hmr-pill">
+          <span class="hmr-dot" id="hmr-dot"></span>
+          <span id="hmr-status">HMR 已连接</span>
+        </span>
+      </div>
+
+      <div class="topbar-center">
+        <div class="ctrl-group" title="切换预览设备与屏幕尺寸">
+          <select class="ctrl-select" id="device-select" aria-label="选择设备尺寸"></select>
+          <button class="icon-btn" id="btn-rotate" title="旋转横竖屏">
+            <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+          </button>
+          <select class="ctrl-select" id="zoom-select" aria-label="缩放比例" title="视口缩放比例">
+            <option value="fit">自适应</option>
+            <option value="0.5">50%</option>
+            <option value="0.75">75%</option>
+            <option value="1">100%</option>
+            <option value="1.25">125%</option>
+          </select>
+        </div>
+
+        <form class="addr-form" id="addr-form" title="输入小程序路由与参数后按回车直达">
+          <span class="addr-prefix">wxa://</span>
+          <input class="addr-input" id="addr-input" placeholder="pages/index/index" autocomplete="off" />
+        </form>
+
+        <button class="icon-btn" id="btn-reload" title="重新加载运行时">
+          <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        </button>
+      </div>
+
+      <div class="topbar-right">
+        <button class="icon-btn" id="btn-theme" title="切换深色/浅色主题">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+        <button class="icon-btn active" id="btn-toggle-panel" title="折叠或展开右侧工作面板">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 三栏工作台：1 级菜单栏 + 中央预览画布 + 2 级菜单工作面板 -->
+    <main class="workbench">
+      <!-- 明确的一级菜单（左侧垂直活动栏） -->
+      <nav class="activity-rail" id="l1-rail" aria-label="一级导航菜单">
+        <button class="rail-btn" data-l1="project" title="项目管理、目录选择、文件源码与路由">
+          <svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span>项目</span>
+        </button>
+        <button class="rail-btn active" data-l1="inspector" title="AppData、Storage、Network 与 Console 调试">
+          <svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          <span>调试</span>
+        </button>
+        <button class="rail-btn" data-l1="device" title="多设备视口预设、自定义屏幕尺寸与环境模拟">
+          <svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+          <span>设备</span>
+        </button>
+        <button class="rail-btn" data-l1="build" title="纯静态网站一键打包与 Playwright E2E 生成">
+          <svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+          <span>构建</span>
+        </button>
+        <div class="rail-spacer"></div>
+        <button class="rail-btn" data-l1="settings" title="常规设置与高级设置（自定义屏幕/定位）">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>设置</span>
+        </button>
+      </nav>
+
+      <!-- 中央设备预览画布 -->
+      <section class="stage">
+        <div class="stage-ruler">
+          <span id="ruler-left">iPhone 15 · 393 × 852 px</span>
+          <span id="ruler-right">DPR 3 · 1rpx = 0.52px · 100%</span>
+        </div>
+        <div class="compile-banner" id="compile-banner" style="display:none;">
+          <span class="tag err">编译错误</span>
+          <span id="compile-banner-text" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+          <button type="button" class="btn-sm" id="btn-dismiss-compile-err">忽略</button>
+        </div>
+
+        <div class="stage-viewport-wrap" id="stage-wrap">
+          <div class="device-scale-box" id="device-scale-box">
+            <div class="device-frame bezel-on" id="device-frame">
+              <div class="wx-status-bar" id="status-bar">
+                <span id="status-time">19:30</span>
+                <span id="status-net">WiFi</span>
+              </div>
+
+              <div class="wx-nav-bar" id="nav-bar">
+                <div class="wx-nav-left">
+                  <button class="wx-nav-btn" id="btn-back" title="返回上一页" style="display:none;">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+                  </button>
+                </div>
+                <div class="wx-nav-title" id="nav-title">加载中...</div>
+                <div class="wx-capsule" title="微信胶囊菜单">
+                  <span>&bull;&bull;&bull;</span>
+                  <span class="wx-capsule-sep"></span>
+                  <span>&#9678;</span>
+                </div>
+              </div>
+
+              <div class="webview-stack" id="webview-stack"></div>
+
+              <div class="wx-tab-bar" id="tab-bar"></div>
+
+              <div class="wx-safe-bottom" id="safe-bottom">
+                <span class="wx-home-bar"></span>
+              </div>
+
+              <div class="wx-toast" id="wx-toast"></div>
+              <div class="wx-modal-mask" id="wx-modal-mask">
+                <div class="wx-modal">
+                  <div class="wx-modal-title" id="wx-modal-title"></div>
+                  <div class="wx-modal-content" id="wx-modal-content"></div>
+                  <div class="wx-modal-actions">
+                    <button class="wx-modal-btn" id="wx-modal-cancel">取消</button>
+                    <button class="wx-modal-btn confirm" id="wx-modal-confirm">确定</button>
+                  </div>
+                </div>
+              </div>
+              <div class="wx-sheet-mask" id="wx-sheet-mask">
+                <div class="wx-sheet">
+                  <div id="wx-sheet-items"></div>
+                  <button class="wx-sheet-cancel" id="wx-sheet-cancel">取消</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="splitter" id="splitter" title="拖拽调整侧边面板宽度"></div>
+
+      <!-- 右侧：明确二级菜单驱动的工作抽屉 -->
+      <aside class="drawer" id="drawer">
+        <div class="drawer-header">
+          <div class="drawer-l1-title">
+            <span id="drawer-l1-name">调试器</span>
+            <span class="drawer-l1-sub" id="drawer-l1-desc">运行时状态检查</span>
+          </div>
+        </div>
+
+        <!-- 动态呈现当前一级菜单下的二级子菜单 -->
+        <nav class="subnav-bar" id="l2-subnav" aria-label="二级子菜单"></nav>
+
+        <div class="drawer-body">
+          <!-- ===== 一级：项目 (project) ===== -->
+          <div class="sub-pane" id="pane-project-picker">
+            <div class="pane-scroll">
+              <div class="settings-group">
+                <div class="settings-group-title">
+                  <span>当前打开的小程序目录</span>
+                  <span class="tag ok" id="proj-stat-pages">0 页</span>
+                </div>
+                <div class="settings-group-body">
+                  <div class="code-block" id="proj-current-dir" style="margin:0;">加载中...</div>
+                  <div style="display:flex;gap:6px;">
+                    <button type="button" class="btn-sm primary" id="btn-browse-folder" style="flex:1;">可视化浏览选择文件夹</button>
+                    <button type="button" class="btn-sm" id="btn-native-folder">系统弹窗选择</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-group">
+                <div class="settings-group-title">最近打开的项目</div>
+                <div class="settings-group-body" id="recent-projects-list">
+                  <div style="font-size:12px;color:var(--text-muted);">暂无历史记录</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="sub-pane" id="pane-project-files">
+            <div class="pane-toolbar">
+              <span style="font-size:12px;color:var(--text-muted);flex:1;" id="file-preview-path">点击左侧文件查看源码</span>
+              <button class="btn-sm" id="btn-refresh-tree">刷新</button>
+            </div>
+            <div class="pane-scroll" style="padding:0;display:flex;flex-direction:column;">
+              <div id="file-tree-list" style="padding:8px;max-height:46%;overflow-y:auto;border-bottom:1px solid var(--border);"></div>
+              <pre class="code-block" id="file-source-preview" style="flex:1;margin:8px;overflow:auto;">选择任意 .wxml / .wxss / .js / .json 文件即可只读预览源码。</pre>
+            </div>
+          </div>
+
+          <div class="sub-pane" id="pane-project-routes">
+            <div class="pane-toolbar">
+              <input class="ctrl-input" id="route-query-input" placeholder="启动参数，如 count=5&from=debug" style="flex:1;" />
+            </div>
+            <div class="pane-scroll">
+              <div class="section-head"><span>当前页面栈</span><span id="routes-depth">0 / 10</span></div>
+              <div id="stack-list" style="margin-bottom:14px;"></div>
+              <div class="section-head"><span>所有注册页面</span></div>
+              <div id="routes-list"></div>
+            </div>
+          </div>
+
+          <!-- ===== 一级：调试 (inspector) ===== -->
+          <div class="sub-pane active" id="pane-inspector-appdata">
+            <div class="pane-toolbar">
+              <input class="ctrl-input" id="appdata-filter" placeholder="过滤字段名..." style="flex:1;" />
+              <button class="btn-sm" id="btn-refresh-appdata">刷新</button>
+            </div>
+            <div class="pane-scroll">
+              <div class="section-head"><span>当前页面 Page.data</span><span id="appdata-route">-</span></div>
+              <pre class="code-block" id="appdata-page">{}</pre>
+              <div class="section-head"><span>自定义组件 Components</span></div>
+              <pre class="code-block" id="appdata-comps">{}</pre>
+              <div class="section-head"><span>全局 App.globalData</span></div>
+              <pre class="code-block" id="appdata-global">{}</pre>
+            </div>
+          </div>
+
+          <div class="sub-pane" id="pane-inspector-storage">
+            <div class="pane-toolbar">
+              <input class="ctrl-input" id="storage-key" placeholder="Key" style="width:96px;" />
+              <input class="ctrl-input" id="storage-val" placeholder="JSON 或文本值" style="flex:1;" />
+              <button class="btn-sm primary" id="btn-storage-set">写入</button>
+              <button class="btn-sm danger" id="btn-storage-clear">清空</button>
+            </div>
+            <div class="pane-scroll" style="padding:0;">
+              <table class="data-table">
+                <thead>
+                  <tr><th style="width:32%;">Key</th><th>Value</th><th style="width:48px;">操作</th></tr>
+                </thead>
+                <tbody id="storage-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="sub-pane" id="pane-inspector-network">
+            <div class="pane-toolbar">
+              <input class="ctrl-input" id="network-filter" placeholder="过滤 URL / 状态..." style="flex:1;" />
+              <button class="btn-sm" id="btn-network-clear">清空</button>
+            </div>
+            <div class="pane-scroll" style="padding:0;display:flex;flex-direction:column;">
+              <div style="flex:1;overflow-y:auto;">
+                <table class="data-table">
+                  <thead>
+                    <tr><th style="width:48px;">方法</th><th>URL</th><th style="width:68px;">状态</th><th style="width:54px;">耗时</th></tr>
+                  </thead>
+                  <tbody id="network-tbody"></tbody>
+                </table>
+              </div>
+              <div style="border-top:1px solid var(--border);padding:8px;max-height:42%;overflow-y:auto;">
+                <div class="section-head"><span>响应详情</span><span id="network-detail-title">点击上方请求查看</span></div>
+                <pre class="code-block" id="network-detail" style="margin:0;">暂无选中请求</pre>
+              </div>
+            </div>
+          </div>
+
+          <div class="sub-pane" id="pane-inspector-console">
+            <div class="pane-toolbar">
+              <select class="ctrl-select" id="console-filter">
+                <option value="all">全部级别</option>
+                <option value="log">Log / Info</option>
+                <option value="warn">Warn</option>
+                <option value="error">Error</option>
+                <option value="bridge">Bridge / HMR</option>
+              </select>
+              <span style="flex:1;"></span>
+              <button class="btn-sm" id="btn-console-clear">清空</button>
+            </div>
+            <div class="pane-scroll" style="padding:0;">
+              <div class="log-list" id="console-list"></div>
+            </div>
+          </div>
+
+          <!-- ===== 一级：设备 (device) ===== -->
+          <div class="sub-pane" id="pane-device-presets">
+            <div class="pane-toolbar" style="flex-direction:column;align-items:stretch;gap:6px;">
+              <input class="ctrl-input" id="device-search-input" placeholder="搜索机型、英寸或分辨率（如 华为 / iPhone 16 / iPad / 6.8）..." />
+              <div class="quick-chips" id="device-category-chips">
+                <button type="button" class="chip-btn active" data-group="all">全部 (32)</button>
+                <button type="button" class="chip-btn" data-group="Apple iPhone">iPhone</button>
+                <button type="button" class="chip-btn" data-group="安卓手机">安卓</button>
+                <button type="button" class="chip-btn" data-group="折叠屏">折叠屏</button>
+                <button type="button" class="chip-btn" data-group="平板电脑">平板</button>
+                <button type="button" class="chip-btn" data-group="桌面端">桌面</button>
+              </div>
+            </div>
+            <div class="pane-scroll" id="device-presets-container"></div>
+          </div>
+
+          <div class="sub-pane" id="pane-device-env">
+            <div class="pane-scroll">
+              <div class="settings-group">
+                <div class="settings-group-title">网络与外观模拟</div>
+                <div class="settings-group-body">
+                  <div class="field-row">
+                    <span class="field-label">设备模拟器外框</span>
+                    <select class="ctrl-select" id="dev-bezel">
+                      <option value="on">真实硬件边框</option>
+                      <option value="off">极简无框纯视口</option>
+                    </select>
+                  </div>
+                  <div class="field-row">
+                    <span class="field-label">网络环境模拟</span>
+                    <select class="ctrl-select" id="dev-network">
+                      <option value="wifi">WiFi（正常）</option>
+                      <option value="4g">4G</option>
+                      <option value="3g">3G 弱网（+700ms 延迟）</option>
+                      <option value="none">离线 Offline（拦截请求）</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <div class="settings-group">
+                <div class="settings-group-title">快捷跳转到自定义屏幕尺寸</div>
+                <div class="settings-group-body">
+                  <div style="font-size:12px;color:var(--text-secondary);">如需自定义任意分辨率、DPR、状态栏高度或保存专属设备预设，请进入「设置 → 高级设置」。</div>
+                  <button type="button" class="btn-sm primary" id="btn-jump-advanced-screen">打开高级屏幕尺寸自定义</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ===== 一级：构建 (build) ===== -->
+          <div class="sub-pane" id="pane-build-static">
+            <div class="pane-scroll">
+              <div class="settings-group">
+                <div class="settings-group-title">纯静态网页站点一键构建</div>
+                <div class="settings-group-body">
+                  <div style="font-size:12px;color:var(--text-secondary);line-height:1.6;">
+                    将当前小程序打包为自带 <code>index.html</code> 与双线程运行时的纯静态目录，无需 Node.js 后端，可直接部署到 GitHub Pages、Vercel、Cloudflare Pages 或 Nginx。
+                  </div>
+                  <div class="field-col">
+                    <label for="build-out-dir">输出目录（相对当前项目目录或绝对路径）</label>
+                    <input class="ctrl-input" id="build-out-dir" value="dist-wxa" />
+                  </div>
+                  <button type="button" class="btn-sm primary" id="btn-run-build">立即构建纯静态站点</button>
+                  <pre class="code-block" id="build-result-box" style="margin:0;display:none;"></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="sub-pane" id="pane-build-e2e">
+            <div class="pane-scroll">
+              <div class="settings-group">
+                <div class="settings-group-title">
+                  <span>Playwright 无头 E2E 测试模板</span>
+                  <button type="button" class="btn-sm" id="btn-copy-e2e">复制代码</button>
+                </div>
+                <div class="settings-group-body">
+                  <div style="font-size:12px;color:var(--text-secondary);">无需微信开发者工具，可直接在 Linux / GitHub Actions CI 中无头运行：</div>
+                  <pre class="code-block" id="e2e-snippet" style="margin:0;"></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ===== 一级：设置 (settings) ===== -->
+          <div class="sub-pane" id="pane-settings-general">
+            <div class="pane-scroll">
+              <div class="settings-group">
+                <div class="settings-group-title">常规设置</div>
+                <div class="settings-group-body">
+                  <div class="field-row">
+                    <span class="field-label">工作台外观主题</span>
+                    <select class="ctrl-select" id="set-theme">
+                      <option value="light">专业浅灰（默认）</option>
+                      <option value="dark">工程炭黑</option>
+                    </select>
+                  </div>
+                  <div class="field-row">
+                    <span class="field-label">设备外框显示</span>
+                    <select class="ctrl-select" id="set-bezel">
+                      <option value="on">真实硬件边框</option>
+                      <option value="off">极简无框纯视口</option>
+                    </select>
+                  </div>
+                  <div class="field-row">
+                    <span class="field-label">默认网络环境</span>
+                    <select class="ctrl-select" id="set-network">
+                      <option value="wifi">WiFi（正常）</option>
+                      <option value="4g">4G</option>
+                      <option value="3g">3G 弱网</option>
+                      <option value="none">离线 Offline</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <button type="button" class="btn-sm danger" id="btn-reset-settings" style="width:100%;">恢复全部默认设置</button>
+            </div>
+          </div>
+
+          <div class="sub-pane" id="pane-settings-advanced">
+            <div class="pane-scroll">
+              <div class="settings-group" id="advanced-settings-group">
+                <div class="settings-group-title">
+                  <span>屏幕大小自定义</span>
+                  <span class="tag">Custom Viewport</span>
+                </div>
+                <div class="settings-group-body">
+                  <div class="field-grid-2">
+                    <div class="field-col">
+                      <label for="adv-width">屏幕宽度 (px, 240-1920)</label>
+                      <input class="ctrl-input" id="adv-width" type="number" min="240" max="1920" step="1" />
+                    </div>
+                    <div class="field-col">
+                      <label for="adv-height">屏幕高度 (px, 320-1440)</label>
+                      <input class="ctrl-input" id="adv-height" type="number" min="320" max="1440" step="1" />
+                    </div>
+                  </div>
+                  <div class="field-grid-2">
+                    <div class="field-col">
+                      <label for="adv-dpr">设备像素比 (DPR)</label>
+                      <select class="ctrl-select" id="adv-dpr">
+                        <option value="1">1x (标准屏)</option>
+                        <option value="2">2x (Retina / 平板)</option>
+                        <option value="2.625">2.625x (Pixel)</option>
+                        <option value="3">3x (旗舰手机)</option>
+                        <option value="3.5">3.5x (2K+ 超清)</option>
+                      </select>
+                    </div>
+                    <div class="field-col">
+                      <label for="adv-status-h">状态栏高度 (px)</label>
+                      <input class="ctrl-input" id="adv-status-h" type="number" min="0" max="64" step="1" />
+                    </div>
+                  </div>
+                  <div class="field-grid-2">
+                    <div class="field-col">
+                      <label for="adv-safe-bottom">底部安全区 (px)</label>
+                      <input class="ctrl-input" id="adv-safe-bottom" type="number" min="0" max="48" step="1" />
+                    </div>
+                    <div class="field-col">
+                      <label for="adv-preset-name">预设名称（保存用）</label>
+                      <input class="ctrl-input" id="adv-preset-name" placeholder="如：折叠屏内屏" />
+                    </div>
+                  </div>
+                  <div class="field-col">
+                    <label>快捷常用尺寸</label>
+                    <div class="quick-chips" id="quick-size-chips">
+                      <button type="button" class="chip-btn" data-w="360" data-h="640">360×640</button>
+                      <button type="button" class="chip-btn" data-w="375" data-h="812">375×812</button>
+                      <button type="button" class="chip-btn" data-w="768" data-h="1024">768×1024</button>
+                      <button type="button" class="chip-btn" data-w="1024" data-h="768">1024×768</button>
+                      <button type="button" class="chip-btn" data-w="1280" data-h="800">1280×800</button>
+                    </div>
+                  </div>
+                  <div style="font-size:11px;font-family:var(--font-mono);color:var(--text-secondary);background:var(--bg-subtle);padding:6px 8px;border:1px solid var(--border);border-radius:var(--radius-xs);" id="adv-physical-preview">
+                    对应物理像素：1000 × 1640 px · 1rpx = 0.67px
+                  </div>
+                  <div style="display:flex;gap:8px;">
+                    <button type="button" class="btn-sm primary" id="btn-apply-custom-size" style="flex:1;">应用自定义屏幕尺寸</button>
+                    <button type="button" class="btn-sm" id="btn-save-custom-preset">保存为预设</button>
+                  </div>
+                  <div class="field-col" id="saved-presets-wrap" style="display:none;">
+                    <label>已保存的自定义预设</label>
+                    <div id="saved-presets-list" style="display:flex;flex-direction:column;gap:4px;"></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-group">
+                <div class="settings-group-title">模拟 GPS 定位（wx.getLocation）</div>
+                <div class="settings-group-body">
+                  <div class="field-grid-2">
+                    <div class="field-col">
+                      <label for="adv-lat">纬度 Latitude</label>
+                      <input class="ctrl-input" id="adv-lat" type="number" step="0.0001" />
+                    </div>
+                    <div class="field-col">
+                      <label for="adv-lng">经度 Longitude</label>
+                      <input class="ctrl-input" id="adv-lng" type="number" step="0.0001" />
+                    </div>
+                  </div>
+                  <button type="button" class="btn-sm" id="btn-apply-location">应用模拟定位</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- 底部精密状态栏 -->
+    <footer class="statusbar">
+      <div class="statusbar-group">
+        <span id="sb-mode">模式: 开源双线程</span>
+        <span id="sb-interceptors">Mock 拦截: 0</span>
+        <span id="sb-project">项目: demo-miniapp</span>
+      </div>
+      <div class="statusbar-group">
+        <span id="sb-viewport">393 × 852</span>
+        <span id="sb-stack">栈深度: 0/10</span>
+        <span id="sb-net">网络: WiFi</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 可视化本地目录选择器弹窗 -->
+  <div class="fs-modal-mask" id="fs-modal-mask">
+    <div class="fs-modal" role="dialog" aria-modal="true" aria-labelledby="fs-modal-title">
+      <div class="fs-modal-head">
+        <h3 id="fs-modal-title">选择微信小程序项目目录</h3>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn-sm" id="btn-fs-native">呼出系统文件夹弹窗</button>
+          <button type="button" class="btn-sm" id="btn-fs-close">关闭</button>
+        </div>
+      </div>
+      <div class="fs-roots-bar" id="fs-roots-bar"></div>
+      <div class="fs-path-bar">
+        <button type="button" class="btn-sm" id="btn-fs-up">上一级</button>
+        <input class="ctrl-input" id="fs-path-input" style="flex:1;font-family:var(--font-mono);" />
+        <button type="button" class="btn-sm" id="btn-fs-go">跳转</button>
+      </div>
+      <div class="fs-list" id="fs-list"></div>
+      <div class="fs-modal-foot">
+        <span id="fs-status-hint" style="font-size:12px;color:var(--text-secondary);">请选择包含 app.json 的目录</span>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn-sm" id="btn-fs-cancel">取消</button>
+          <button type="button" class="btn-sm primary" id="btn-fs-confirm">打开当前目录</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <iframe id="service-frame" src="/__wxa__/service.html" title="WXA AppService"></iframe>
+  <script src="/__wxa__/runtime/shell.js"></script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <!-- 精密工业风底座：深炭黑圆角方形（微圆角，无蓝紫渐变） -->
+  <rect x="6" y="6" width="116" height="116" rx="22" fill="#18181B" stroke="#2E3038" stroke-width="2"/>
+  <!-- 极细工作台内框线 -->
+  <rect x="16" y="16" width="96" height="96" rx="14" stroke="#2A2D35" stroke-width="1.5"/>
+
+  <!-- 双线程隐喻：后层逻辑层（AppService）金属灰面板 -->
+  <rect x="28" y="34" width="46" height="60" rx="6" fill="#272A32" stroke="#525763" stroke-width="2.5"/>
+  <!-- 逻辑层代码行示意 -->
+  <line x1="37" y1="48" x2="58" y2="48" stroke="#717682" stroke-width="3" stroke-linecap="round"/>
+  <line x1="37" y1="58" x2="63" y2="58" stroke="#717682" stroke-width="3" stroke-linecap="round"/>
+  <line x1="37" y1="68" x2="52" y2="68" stroke="#07C160" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- 前层视图层（WebView 模拟器）微信功能绿精密视口 -->
+  <rect x="54" y="28" width="46" height="72" rx="8" fill="#18181B" stroke="#07C160" stroke-width="3.5"/>
+  <!-- 视图层顶部状态与胶囊示意 -->
+  <line x1="64" y1="40" x2="90" y2="40" stroke="#07C160" stroke-width="3" stroke-linecap="round"/>
+  <!-- 视图层内容网格块 -->
+  <rect x="64" y="50" width="26" height="16" rx="3" fill="#07C160"/>
+  <rect x="64" y="72" width="12" height="12" rx="2.5" fill="#2E323B" stroke="#525763" stroke-width="1.5"/>
+  <rect x="80" y="72" width="10" height="12" rx="2.5" fill="#2E323B" stroke="#525763" stroke-width="1.5"/>
+  <!-- 底部 Home 指示条 -->
+  <line x1="71" y1="92" x2="83" y2="92" stroke="#717682" stroke-width="2.5" stroke-linecap="round"/>
+
+  <!-- 中央 JSBridge 双向桥接节点 -->
+  <circle cx="54" cy="64" r="5.5" fill="#07C160" stroke="#18181B" stroke-width="2.5"/>
+</svg>

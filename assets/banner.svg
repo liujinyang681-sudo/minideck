@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 220" width="920" height="220" fill="none">
+  <defs>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#2B2E36"/>
+    </pattern>
+  </defs>
+
+  <!-- 精密炭黑工程画板背景 -->
+  <rect x="1" y="1" width="918" height="218" rx="14" fill="#141518" stroke="#2A2D35" stroke-width="2"/>
+  <rect x="1" y="1" width="918" height="218" rx="14" fill="url(#grid)" opacity="0.7"/>
+  <!-- 左侧顶部微绿状态装饰条 -->
+  <rect x="1" y="28" width="4" height="164" rx="2" fill="#07C160"/>
+
+  <!-- 左侧 Logo 图标 -->
+  <g transform="translate(52, 46)">
+    <rect x="0" y="0" width="128" height="128" rx="22" fill="#1C1D22" stroke="#323540" stroke-width="2"/>
+    <rect x="24" y="32" width="46" height="62" rx="6" fill="#272A32" stroke="#555A66" stroke-width="2.5"/>
+    <line x1="33" y1="46" x2="54" y2="46" stroke="#787E8C" stroke-width="3" stroke-linecap="round"/>
+    <line x1="33" y1="56" x2="59" y2="56" stroke="#787E8C" stroke-width="3" stroke-linecap="round"/>
+    <line x1="33" y1="66" x2="48" y2="66" stroke="#07C160" stroke-width="3" stroke-linecap="round"/>
+
+    <rect x="52" y="24" width="50" height="80" rx="8" fill="#141518" stroke="#07C160" stroke-width="3.5"/>
+    <line x1="63" y1="37" x2="91" y2="37" stroke="#07C160" stroke-width="3" stroke-linecap="round"/>
+    <rect x="63" y="48" width="28" height="18" rx="3" fill="#07C160"/>
+    <rect x="63" y="72" width="12" height="13" rx="2.5" fill="#272A32" stroke="#555A66" stroke-width="1.5"/>
+    <rect x="79" y="72" width="12" height="13" rx="2.5" fill="#272A32" stroke="#555A66" stroke-width="1.5"/>
+    <line x1="70" y1="95" x2="84" y2="95" stroke="#787E8C" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="52" cy="64" r="5.5" fill="#07C160" stroke="#141518" stroke-width="2.5"/>
+  </g>
+
+  <!-- 品牌名称与标语 -->
+  <text x="216" y="106" fill="#F4F5F7" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="52" font-weight="700" letter-spacing="-1.2">MiniDeck</text>
+  <rect x="462" y="72" width="84" height="28" rx="4" fill="#183326" stroke="#07C160" stroke-width="1.2"/>
+  <text x="504" y="90" text-anchor="middle" fill="#07C160" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600">v1.2.0</text>
+
+  <text x="218" y="142" fill="#A1A6B2" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="18" font-weight="400">Zero-Dependency Dual-Thread WeChat Mini Program Browser Workbench</text>
+
+  <!-- 底部特性标签（精密微圆角） -->
+  <g transform="translate(218, 160)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">
+    <rect x="0" y="0" width="112" height="24" rx="4" fill="#1F2127" stroke="#323540"/>
+    <text x="56" y="16" text-anchor="middle" fill="#D4D8E0">Dual-Thread</text>
+
+    <rect x="122" y="0" width="118" height="24" rx="4" fill="#1F2127" stroke="#323540"/>
+    <text x="181" y="16" text-anchor="middle" fill="#D4D8E0">Granular HMR</text>
+
+    <rect x="250" y="0" width="126" height="24" rx="4" fill="#1F2127" stroke="#323540"/>
+    <text x="313" y="16" text-anchor="middle" fill="#D4D8E0">Multi-Viewport</text>
+
+    <rect x="386" y="0" width="132" height="24" rx="4" fill="#1F2127" stroke="#323540"/>
+    <text x="452" y="16" text-anchor="middle" fill="#D4D8E0">Playwright E2E</text>
+
+    <rect x="528" y="0" width="114" height="24" rx="4" fill="#1F2127" stroke="#323540"/>
+    <text x="585" y="16" text-anchor="middle" fill="#D4D8E0">Zero Deps</text>
+  </g>
+</svg>

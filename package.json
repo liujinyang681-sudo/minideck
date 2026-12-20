@@ -1,0 +1,41 @@
+{
+  "name": "minideck",
+  "version": "1.2.0",
+  "private": true,
+  "type": "module",
+  "description": "MiniDeck — 零依赖、纯开源的微信小程序浏览器双线程运行时与专业桌面级调试工作台",
+  "keywords": [
+    "minideck",
+    "wechat-miniprogram",
+    "wxa-runner",
+    "miniprogram",
+    "devtools",
+    "dual-thread",
+    "playwright",
+    "hmr"
+  ],
+  "workspaces": [
+    "packages/*"
+  ],
+  "bin": {
+    "minideck": "./packages/cli/bin/wxa-runner.js",
+    "wxa-runner": "./packages/cli/bin/wxa-runner.js"
+  },
+  "scripts": {
+    "dev": "node ./packages/cli/bin/wxa-runner.js dev ./examples/demo-miniapp",
+    "build": "node ./packages/cli/bin/wxa-runner.js build ./examples/demo-miniapp",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/liujinyang681-sudo/minideck.git"
+  },
+  "homepage": "https://github.com/liujinyang681-sudo/minideck#readme",
+  "bugs": {
+    "url": "https://github.com/liujinyang681-sudo/minideck/issues"
+  },
+  "license": "MIT"
+}
