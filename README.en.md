@@ -42,7 +42,7 @@ No heavy DevTools · No QR login · Visual folder picker · Phone/Tablet/Custom 
 
 Building upon that insight, **MiniDeck** is a **100% clean-room, zero-dependency open-source reimplementation and expansion**:
 - **Clean-room & Legally Safe**: Contains zero proprietary Tencent runtime libraries or official compiler binaries (`wcc`/`wcsc`). Everything is built from scratch with Node.js and standard Web APIs.
-- **Desktop IDE Workbench**: Structured 2-level navigation (Activity Bar + Sub-menus) with `AppData`, `Storage`, `Network`, `Console`, `File Source Viewer`, and `Routes`.
+- **Incremental Keyed DOM Diff & Full Component Engine (v1.5.0)**: Patches DOM nodes in place (preserving scroll offset, input focus, and CSS transitions), supports default & named `<slot>`, `Behavior` mixins, `created`/`attached`/`ready`/`detached` lifetimes, `observers`, cross-file `<import>`/`<include>`, `wx.createSelectorQuery()`, `miniprogram_npm` resolution, and zero-dependency ESM (`import`/`export`) transpilation.
 - **Visual Directory Picker & Hot Project Switching**: Browse local drives/folders right inside the browser (auto-highlighting folders containing `app.json`) or open the native OS folder picker.
 - **Multi-Device & Advanced Custom Viewport**: Switch across Phones, Foldables, Tablets (iPad Mini/Air/Pro), and Desktop viewports, plus **Settings → Advanced** custom screen width/height, DPR, saved presets, and mock GPS.
 - **One-Click Static Site Build & Headless Playwright E2E**: Export a self-contained static web bundle for GitHub Pages/Vercel/Nginx, or run headless tests in CI via `@wxa-runner/playwright`.
@@ -67,7 +67,7 @@ Requires **Node.js >= 18** (or download standalone Windows `.exe` packages for *
   - **Preview (Read-Only)**: `start-preview.bat` (Windows) / `./start-preview.command` (macOS) / `./start-preview.sh` (Linux)
 
 ```bash
-# Run all 23 automated, security & dual-edition tests:
+# Run all 29 automated, DOM diff, npm/ESM & security tests:
 node --test tests/*.test.js
 
 # Launch Studio (editable) or Preview (read-only):

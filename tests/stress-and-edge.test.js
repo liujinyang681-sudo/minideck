@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
-import { compileWxml, compileWxss, compileProject, bundleJsModules } from '../packages/compiler/index.js';
+import { compileWxml, compileWxss, compileProject, bundleJsModules, transpileEsmToCjs } from '../packages/compiler/index.js';
 import { createDevServer, buildStaticProject } from '../packages/core/index.js';
 import { resolveSafeSubPath } from '../packages/core/fs-api.js';
 import { BUILTIN_DEVICES } from '../packages/core/devices.js';
@@ -595,4 +595,522 @@ test('[双版本架构] Preview 仅预览版在内核层硬拦截写入与新建
     await srv.close();
     fs.rmSync(tmpApp, { recursive: true, force: true });
   }
+});
+
+test('[v1.5 跨文件模板] WXML 正确解析 <import> 与 <include> 并自动防护循环引用', () => {
+  const files = {
+    'tpl.wxml': '<template name="card"><view class="t">{{title}}</view></template><view>IGNORED_BY_IMPORT</view>',
+    'header.wxml': '<view class="hdr">TOP_BAR</view><template name="unused"><text>X</text></template>',
+    'cycA.wxml': '<include src="./cycB.wxml" /><view>A</view>',
+    'cycB.wxml': '<include src="./cycA.wxml" /><view>B</view>',
+  };
+  const readWxmlFile = (src) => {
+    const clean = src.replace(/^\.\//, '');
+    return files[clean] ? { path: clean, content: files[clean] } : null;
+  };
+
+  const compiled = compileWxml(
+    '<import src="./tpl.wxml" /><view><include src="./header.wxml" /><template is="card" data="{{title: msg}}" /></view>',
+    'index.wxml',
+    { readWxmlFile }
+  );
+  assert.ok(compiled.templates.card, '应导入 tpl.wxml 中的 card 模板');
+  assert.equal(compiled.templates.unused, undefined, '<include> 不应导入目标文件的 template');
+  const astJson = JSON.stringify(compiled.ast);
+  assert.match(astJson, /TOP_BAR/);
+  assert.doesNotMatch(astJson, /IGNORED_BY_IMPORT/);
+
+  // 循环 <include> 必须安全终止不栈溢出
+  const cyc = compileWxml('<include src="./cycA.wxml" />', 'entry.wxml', { readWxmlFile });
+  assert.ok(Array.isArray(cyc.ast) && cyc.ast.length >= 2);
+});
+
+test('[v1.5 零依赖 ESM 转译] 正确转换 import/export 语法且不破坏字符串与注释中的关键词', () => {
+  const src = `
+    // import fake from 'comment'
+    import defVal, { add as sum } from './math';
+    import * as ns from './ns';
+    export const label = "export default not_code import x from 'y'";
+    export function calc(x) { return sum(defVal, x) + ns.bias; }
+    export default { label, calc };
+  `;
+  const cjs = transpileEsmToCjs(src);
+
+  const mockMods = {
+    './math': { __esModule: true, default: 10, add: (a, b) => a + b },
+    './ns': { bias: 5 },
+  };
+  const mod = { exports: {} };
+  const fn = new Function('require', 'module', 'exports', cjs);
+  fn((req) => mockMods[req], mod, mod.exports);
+
+  assert.equal(mod.exports.label, "export default not_code import x from 'y'");
+  assert.equal(mod.exports.calc(7), 22);
+  assert.equal(mod.exports.default.calc(3), 18);
+});
+
+test('[v1.5 miniprogram_npm 生态] 自动解析 miniprogram_npm 组件路径、ESM 语法与裸包名 require()', () => {
+  const tmpApp = fs.mkdtempSync(path.join(os.tmpdir(), 'wxa-npm-eco-'));
+  try {
+    fs.mkdirSync(path.join(tmpApp, 'pages', 'home'), { recursive: true });
+    fs.mkdirSync(path.join(tmpApp, 'miniprogram_npm', '@vant', 'weapp', 'button'), { recursive: true });
+    fs.mkdirSync(path.join(tmpApp, 'miniprogram_npm', 'mini-utils'), { recursive: true });
+
+    fs.writeFileSync(path.join(tmpApp, 'app.json'), JSON.stringify({ pages: ['pages/home/home'] }), 'utf-8');
+    fs.writeFileSync(path.join(tmpApp, 'app.js'), 'App({});', 'utf-8');
+    fs.writeFileSync(
+      path.join(tmpApp, 'miniprogram_npm', 'mini-utils', 'index.js'),
+      'export function double(n) { return n * 2; }',
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(tmpApp, 'miniprogram_npm', '@vant', 'weapp', 'button', 'index.json'),
+      JSON.stringify({ component: true }),
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(tmpApp, 'miniprogram_npm', '@vant', 'weapp', 'button', 'index.wxml'),
+      '<button class="van-btn"><slot /></button>',
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(tmpApp, 'miniprogram_npm', '@vant', 'weapp', 'button', 'index.js'),
+      'import { double } from "mini-utils"; Component({ data: { val: double(21) } });',
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(tmpApp, 'pages', 'home', 'home.json'),
+      JSON.stringify({ usingComponents: { 'van-button': '@vant/weapp/button' } }),
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(tmpApp, 'pages', 'home', 'home.wxml'),
+      '<van-button>点我</van-button>',
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(tmpApp, 'pages', 'home', 'home.js'),
+      'import { double } from "mini-utils"; Page({ data: { res: double(9) } });',
+      'utf-8'
+    );
+
+    const compiled = compileProject(tmpApp);
+    assert.equal(compiled.pages['pages/home/home'].usingComponents['van-button'], 'miniprogram_npm/@vant/weapp/button/index');
+    assert.ok(compiled.components['miniprogram_npm/@vant/weapp/button/index'], '应自动编译 miniprogram_npm 组件');
+
+    // 在 AppService 沙箱中执行编译产物，验证裸包名 ESM 导入成功运行
+    const bundle = bundleJsModules(compiled.jsModules, '');
+    const serviceCode = fs.readFileSync(path.resolve('packages/core/runtime/service.js'), 'utf-8');
+    const storageMap = new Map();
+    const published = [];
+    const listeners = [];
+    const sandbox = {
+      console,
+      setTimeout,
+      clearTimeout,
+      navigator: { language: 'zh-CN' },
+      localStorage: {
+        get length() { return storageMap.size; },
+        key: (i) => Array.from(storageMap.keys())[i] || null,
+        getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+        setItem: (k, v) => storageMap.set(k, String(v)),
+        removeItem: (k) => storageMap.delete(k),
+      },
+      parent: { postMessage: (m) => published.push(m) },
+      addEventListener: (t, fn) => { if (t === 'message') listeners.push(fn); },
+      document: { createElement: () => ({}), body: { appendChild() {} } },
+    };
+    sandbox.window = sandbox;
+    vm.createContext(sandbox);
+    vm.runInContext(serviceCode, sandbox);
+    vm.runInContext(bundle, sandbox);
+
+    listeners.forEach((fn) => fn({ data: { __wxaBridge: true, type: 'boot', manifest: compiled } }));
+    listeners.forEach((fn) => fn({ data: { __wxaBridge: true, type: 'mountPage', webviewId: 1, route: 'pages/home/home' } }));
+
+    const initMsg = published.find((m) => m.type === 'publish' && m.eventName === 'initPageView');
+    assert.equal(initMsg.params.data.res, 18);
+  } finally {
+    fs.rmSync(tmpApp, { recursive: true, force: true });
+  }
+});
+
+test('[v1.5 增量 Keyed DOM Diff 与插槽] setData 原地复用真实 DOM 节点保留 scrollTop，且支持默认与具名 <slot>', () => {
+  const webviewCode = fs.readFileSync(path.resolve('packages/core/runtime/webview.js'), 'utf-8');
+
+  // 构造支持 childNodes / insertBefore / removeChild / replaceChild / attributes 的完整 DOM 沙箱
+  function makeDomNode(nodeType, tagOrText) {
+    const attrMap = new Map();
+    const node = {
+      nodeType,
+      tagName: nodeType === 1 ? String(tagOrText).toUpperCase() : undefined,
+      nodeValue: nodeType === 3 ? String(tagOrText) : null,
+      parentNode: null,
+      childNodes: [],
+      get children() { return this.childNodes.filter((c) => c.nodeType === 1); },
+      style: {},
+      dataset: {},
+      scrollTop: 0,
+      classList: {
+        add(c) {
+          const cur = (attrMap.get('class') || '').split(/\s+/).filter(Boolean);
+          if (!cur.includes(c)) cur.push(c);
+          attrMap.set('class', cur.join(' '));
+        },
+        toggle() {},
+      },
+      get className() { return attrMap.get('class') || ''; },
+      set className(v) { attrMap.set('class', String(v)); },
+      get id() { return attrMap.get('id') || ''; },
+      set id(v) { attrMap.set('id', String(v)); },
+      get attributes() {
+        return Array.from(attrMap.entries()).map(([name, value]) => ({ name, value }));
+      },
+      setAttribute(k, v) { attrMap.set(k, String(v)); },
+      getAttribute(k) { return attrMap.has(k) ? attrMap.get(k) : null; },
+      hasAttribute(k) { return attrMap.has(k); },
+      removeAttribute(k) { attrMap.delete(k); },
+      addEventListener() {},
+      appendChild(c) {
+        if (c && c.nodeType === 11) {
+          while (c.childNodes.length) this.appendChild(c.childNodes[0]);
+          return c;
+        }
+        if (c.parentNode) c.parentNode.removeChild(c);
+        c.parentNode = this;
+        this.childNodes.push(c);
+        return c;
+      },
+      insertBefore(c, ref) {
+        if (c && c.nodeType === 11) {
+          while (c.childNodes.length) this.insertBefore(c.childNodes[0], ref);
+          return c;
+        }
+        if (c.parentNode) c.parentNode.removeChild(c);
+        c.parentNode = this;
+        const idx = ref ? this.childNodes.indexOf(ref) : -1;
+        if (idx === -1) this.childNodes.push(c);
+        else this.childNodes.splice(idx, 0, c);
+        return c;
+      },
+      removeChild(c) {
+        const idx = this.childNodes.indexOf(c);
+        if (idx !== -1) this.childNodes.splice(idx, 1);
+        c.parentNode = null;
+        return c;
+      },
+      replaceChild(next, old) {
+        const idx = this.childNodes.indexOf(old);
+        if (idx !== -1) {
+          if (next.parentNode) next.parentNode.removeChild(next);
+          old.parentNode = null;
+          next.parentNode = this;
+          this.childNodes[idx] = next;
+        }
+        return old;
+      },
+      querySelectorAll() { return []; },
+      get textContent() {
+        if (this.nodeType === 3) return this.nodeValue;
+        return this.childNodes.map((c) => c.textContent).join('');
+      },
+      set textContent(v) {
+        if (this.nodeType === 3) this.nodeValue = String(v);
+        else { this.childNodes = []; }
+      },
+    };
+    return node;
+  }
+
+  const rootEl = makeDomNode(1, 'div');
+  const styleEl = makeDomNode(1, 'style');
+  const listeners = [];
+  const posted = [];
+  const sandbox = {
+    console,
+    setInterval,
+    clearInterval,
+    parent: { postMessage: (m) => posted.push(m) },
+    addEventListener: (t, fn) => { if (t === 'message') listeners.push(fn); },
+    document: {
+      documentElement: { clientWidth: 375, style: { setProperty() {} } },
+      head: { appendChild() {} },
+      activeElement: null,
+      addEventListener() {},
+      getElementById: (id) => (id === 'wxa-root' ? rootEl : id === 'wxa-dynamic-style' ? styleEl : null),
+      createDocumentFragment: () => makeDomNode(11, ''),
+      createElement: (tag) => makeDomNode(1, tag),
+      createTextNode: (t) => makeDomNode(3, t),
+    },
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(webviewCode, sandbox);
+
+  const cardWxml = compileWxml('<view class="card"><slot name="header"></slot><view class="body"><slot>FALLBACK</slot></view></view>');
+  const pageWxml = compileWxml(`
+    <scroll-view id="scroller" scroll-y="true">
+      <view wx:for="{{items}}" wx:key="id" class="row">{{item.text}}</view>
+    </scroll-view>
+    <my-card><text slot="header">{{hdr}}</text><text>{{bodyText}}</text></my-card>
+  `);
+
+  listeners.forEach((fn) =>
+    fn({
+      data: {
+        __wxaBridge: true,
+        type: 'initView',
+        webviewId: 1,
+        route: 'pages/test/test',
+        wxml: pageWxml,
+        usingComponents: { 'my-card': 'components/my-card/index' },
+        componentsMeta: { 'components/my-card/index': { route: 'components/my-card/index', wxml: cardWxml, wxss: '' } },
+      },
+    })
+  );
+
+  listeners.forEach((fn) =>
+    fn({
+      data: {
+        __wxaBridge: true,
+        type: 'initPageView',
+        params: {
+          data: {
+            hdr: 'HEAD_V1',
+            bodyText: 'BODY_V1',
+            items: [
+              { id: 'a', text: 'Item A' },
+              { id: 'b', text: 'Item B' },
+            ],
+          },
+        },
+      },
+    })
+  );
+
+  const scrollerNode = rootEl.children[0];
+  const rowANodeBefore = scrollerNode.children[0];
+  const rowBNodeBefore = scrollerNode.children[1];
+  // 模拟用户已经向下滚动了 240px 且挂了自定义标记
+  scrollerNode.scrollTop = 240;
+  rowBNodeBefore.__keepMarker = 'SURVIVED';
+
+  assert.match(rootEl.textContent, /HEAD_V1/);
+  assert.match(rootEl.textContent, /BODY_V1/);
+
+  // 头部插入新项 z，同时修改 b 文案和插槽内容，触发增量 Keyed Diff
+  listeners.forEach((fn) =>
+    fn({
+      data: {
+        __wxaBridge: true,
+        type: 'appDataChange',
+        params: {
+          data: {
+            hdr: 'HEAD_V2',
+            bodyText: 'BODY_V2',
+            items: [
+              { id: 'z', text: 'Item Z' },
+              { id: 'a', text: 'Item A' },
+              { id: 'b', text: 'Item B Updated' },
+            ],
+          },
+        },
+      },
+    })
+  );
+
+  assert.equal(rootEl.children[0], scrollerNode, 'scroll-view DOM 节点必须原地复用');
+  assert.equal(scrollerNode.scrollTop, 240, '增量 Diff 后 scrollTop 必须完整保留');
+  assert.equal(scrollerNode.children[1], rowANodeBefore, '带 wx:key="a" 的节点在头部插入后必须被精准复用');
+  assert.equal(scrollerNode.children[2], rowBNodeBefore, '带 wx:key="b" 的节点必须原地复用');
+  assert.equal(scrollerNode.children[2].__keepMarker, 'SURVIVED');
+  assert.equal(scrollerNode.children[2].textContent, 'Item B Updated');
+  assert.match(rootEl.textContent, /HEAD_V2/);
+  assert.match(rootEl.textContent, /BODY_V2/);
+});
+
+test('[v1.5 完整组件系统] 支持 Behavior 混入、created/attached/ready/detached 生命周期与 observers 监听', async () => {
+  const serviceCode = fs.readFileSync(path.resolve('packages/core/runtime/service.js'), 'utf-8');
+  const storageMap = new Map();
+  const listeners = [];
+  const published = [];
+  const logs = [];
+
+  const sandbox = {
+    console: { log: (...a) => logs.push(a.join(' ')), info() {}, warn() {}, error: (...a) => logs.push('ERR:' + a.join(' ')) },
+    setTimeout,
+    clearTimeout,
+    navigator: { language: 'zh-CN' },
+    localStorage: {
+      get length() { return storageMap.size; },
+      key: (i) => Array.from(storageMap.keys())[i] || null,
+      getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+      setItem: (k, v) => storageMap.set(k, String(v)),
+      removeItem: (k) => storageMap.delete(k),
+    },
+    parent: { postMessage: (m) => published.push(m) },
+    addEventListener: (t, fn) => { if (t === 'message') listeners.push(fn); },
+    document: { createElement: () => ({}), body: { appendChild() {} } },
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(serviceCode, sandbox);
+
+  const bundle = bundleJsModules([
+    { id: 'app.js', code: 'App({});' },
+    { id: 'pages/p/p.js', code: 'Page({ data: {} });' },
+    {
+      id: 'components/counter/index.js',
+      code: `
+        const logBeh = Behavior({
+          data: { fromBeh: 'BEH_OK' },
+          lifetimes: {
+            created() { console.log('beh:created'); },
+            attached() { console.log('beh:attached:' + this.data.fromBeh); },
+            detached() { console.log('beh:detached'); },
+          },
+        });
+        Component({
+          behaviors: [logBeh],
+          properties: { count: { type: Number, value: 1 } },
+          observers: {
+            'count': function(v) { console.log('obs:count=' + v); },
+          },
+          lifetimes: {
+            created() { console.log('comp:created'); },
+            attached() { console.log('comp:attached:' + this.properties.count); this.setData({ doubled: this.properties.count * 2 }); },
+            ready() { console.log('comp:ready'); },
+            detached() { console.log('comp:detached'); },
+          },
+        });
+      `,
+    },
+  ]);
+  vm.runInContext(bundle, sandbox);
+
+  const fakeManifest = {
+    appConfig: { pages: ['pages/p/p'] },
+    pages: { 'pages/p/p': { route: 'pages/p/p', usingComponents: { 'my-counter': 'components/counter/index' } } },
+    components: { 'components/counter/index': { route: 'components/counter/index' } },
+  };
+
+  listeners.forEach((fn) => fn({ data: { __wxaBridge: true, type: 'boot', manifest: fakeManifest } }));
+  listeners.forEach((fn) => fn({ data: { __wxaBridge: true, type: 'mountPage', webviewId: 1, route: 'pages/p/p' } }));
+
+  // 1. 首次同步组件：应依次触发 created -> observer -> attached -> ready
+  listeners.forEach((fn) =>
+    fn({
+      data: {
+        __wxaBridge: true,
+        type: 'syncComponents',
+        webviewId: 1,
+        components: [{ instKey: 'comp:p/0[k:c1]/my-counter', alias: 'my-counter', compRoute: 'components/counter/index', props: { count: 5 }, events: {} }],
+      },
+    })
+  );
+
+  await new Promise((r) => setTimeout(r, 20));
+  assert.ok(logs.includes('beh:created'));
+  assert.ok(logs.includes('comp:created'));
+  assert.ok(logs.includes('obs:count=5'));
+  assert.ok(logs.includes('beh:attached:BEH_OK'));
+  assert.ok(logs.includes('comp:attached:5'));
+  assert.ok(logs.includes('comp:ready'));
+
+  // 2. 更新 props：不应重复 created/attached，但应触发 observers
+  listeners.forEach((fn) =>
+    fn({
+      data: {
+        __wxaBridge: true,
+        type: 'syncComponents',
+        webviewId: 1,
+        components: [{ instKey: 'comp:p/0[k:c1]/my-counter', alias: 'my-counter', compRoute: 'components/counter/index', props: { count: 9 }, events: {} }],
+      },
+    })
+  );
+  assert.ok(logs.includes('obs:count=9'));
+
+  // 3. 视图层移除该组件：应触发 detached
+  listeners.forEach((fn) =>
+    fn({
+      data: {
+        __wxaBridge: true,
+        type: 'syncComponents',
+        webviewId: 1,
+        components: [],
+      },
+    })
+  );
+  assert.ok(logs.includes('beh:detached'));
+  assert.ok(logs.includes('comp:detached'));
+});
+
+test('[v1.5 节点查询与动画 API] wx.createSelectorQuery() 端到端桥接返回节点矩形，wx.nextTick 与 createAnimation 可用', async () => {
+  const serviceCode = fs.readFileSync(path.resolve('packages/core/runtime/service.js'), 'utf-8');
+  const storageMap = new Map();
+  const listeners = [];
+
+  const sandbox = {
+    console,
+    setTimeout,
+    clearTimeout,
+    navigator: { language: 'zh-CN' },
+    localStorage: {
+      get length() { return storageMap.size; },
+      key: (i) => Array.from(storageMap.keys())[i] || null,
+      getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+      setItem: (k, v) => storageMap.set(k, String(v)),
+      removeItem: (k) => storageMap.delete(k),
+    },
+    parent: {
+      postMessage: (m) => {
+        // 模拟宿主 Shell + WebView 响应 selectorQuery
+        if (m.type === 'invoke' && m.apiName === 'selectorQuery') {
+          setTimeout(() => {
+            listeners.forEach((fn) =>
+              fn({
+                data: {
+                  __wxaBridge: true,
+                  type: 'invokeCallback',
+                  callbackId: m.callbackId,
+                  result: {
+                    results: [{ id: 'hero', width: 350, height: 120, top: 16, left: 12 }],
+                  },
+                },
+              })
+            );
+          }, 0);
+        }
+      },
+    },
+    addEventListener: (t, fn) => { if (t === 'message') listeners.push(fn); },
+    document: { createElement: () => ({}), body: { appendChild() {} } },
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(serviceCode, sandbox);
+
+  const bundle = bundleJsModules([
+    { id: 'app.js', code: 'App({});' },
+    { id: 'pages/q/q.js', code: 'Page({ data: {} });' },
+  ]);
+  vm.runInContext(bundle, sandbox);
+  listeners.forEach((fn) => fn({ data: { __wxaBridge: true, type: 'boot', manifest: { appConfig: { pages: ['pages/q/q'] }, pages: { 'pages/q/q': { route: 'pages/q/q' } }, components: {} } } }));
+  listeners.forEach((fn) => fn({ data: { __wxaBridge: true, type: 'mountPage', webviewId: 1, route: 'pages/q/q' } }));
+
+  let singleRect = null;
+  const execResult = await new Promise((resolve) => {
+    const q = sandbox.window.wx.createSelectorQuery();
+    q.select('#hero').boundingClientRect((r) => { singleRect = r; }).exec(resolve);
+  });
+  assert.equal(singleRect.width, 350);
+  assert.equal(execResult[0].height, 120);
+
+  let ticked = false;
+  await new Promise((resolve) => sandbox.window.wx.nextTick(() => { ticked = true; resolve(); }));
+  assert.equal(ticked, true);
+
+  const exportedAnim = sandbox.window.wx.createAnimation({ duration: 250 }).opacity(0.5).translateY(10).step().export();
+  assert.equal(exportedAnim.actions.length, 1);
+  assert.equal(exportedAnim.actions[0].option.duration, 250);
 });

@@ -1,6 +1,6 @@
 {
   "name": "minideck",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "type": "module",
   "description": "MiniDeck — Zero-dependency, open-source dual-thread WeChat Mini Program browser runtime & desktop IDE workbench",
   "keywords": [

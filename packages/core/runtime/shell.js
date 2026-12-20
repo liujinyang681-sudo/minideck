@@ -1,5 +1,5 @@
 /**
- * WXA Runner 专业桌面 IDE 宿主壳（Host Shell）。
+ * MiniDeck 专业桌面 IDE 宿主壳（Host Shell）。
  * 架构特性：
  * - 明确的一级菜单（左侧活动栏：项目 / 调试 / 设备 / 构建 / 设置）+ 二级子菜单（右侧抽屉顶栏）
  * - 内置可视化本地目录浏览器弹窗 + 系统原生文件夹选择对话框 + 项目热切换
@@ -10,6 +10,7 @@
 (function () {
   var MAX_PAGE_STACK = 10;
   var PREF_KEY = '__wxa_runner_prefs_v3__';
+  var pendingSelectorQueries = Object.create(null);
 
   // 明确的一级菜单与二级菜单结构定义
   var MENU_TREE = {
@@ -1649,6 +1650,18 @@
         return showModal(args, reply);
       case 'showActionSheet':
         return showActionSheet(args, reply);
+      case 'selectorQuery': {
+        var targetEntry = pageStack.find(function (it) { return it.webviewId === args.webviewId; }) || pageStack[pageStack.length - 1];
+        if (!targetEntry) return reply({ results: [] });
+        pendingSelectorQueries[callbackId] = reply;
+        postToWebview(targetEntry, {
+          type: 'selectorQuery',
+          callbackId: callbackId,
+          scopeCompKey: args.scopeCompKey || '',
+          tasks: args.tasks || [],
+        });
+        return;
+      }
       default:
         addLog('warn', '未实现的原生 API: ' + apiName);
         return reply({ errMsg: apiName + ':fail not implemented' });
@@ -1698,6 +1711,18 @@
       }
       if (msg.type === 'webviewEvent') {
         postToService({ type: 'webviewEvent', webviewId: msg.webviewId, params: msg.params });
+        return;
+      }
+      if (msg.type === 'syncComponents') {
+        postToService({ type: 'syncComponents', webviewId: msg.webviewId, components: msg.components || [] });
+        return;
+      }
+      if (msg.type === 'selectorQueryResult') {
+        var qReply = pendingSelectorQueries[msg.callbackId];
+        if (qReply) {
+          delete pendingSelectorQueries[msg.callbackId];
+          qReply({ results: msg.results || [] });
+        }
         return;
       }
       if (msg.type === 'domTreeSnapshot') {

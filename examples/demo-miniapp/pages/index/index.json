@@ -1,5 +1,5 @@
 {
-  "navigationBarTitleText": "WXA Runner 首页",
+  "navigationBarTitleText": "MiniDeck 示例首页",
   "usingComponents": {
     "badge-card": "../../components/badge-card/badge-card"
   }

@@ -1,7 +1,7 @@
 <view class="container">
   <view class="card">
     <view class="section-title">架构原理说明</view>
-    <text class="desc">本项目复原了 wxa-runner 的双线程浏览器运行时架构：逻辑层（AppService）与视图层（WebView 栈）通过 WeixinJSBridge 隔离通信，无需启动微信开发者工具即可本地调试和自动化测试。</text>
+    <text class="desc">本项目复原了 wxa-runner 的双线程浏览器运行时架构：逻辑层（AppService）与视图层（WebView 栈）通过 WeixinJSBridge 隔，无9191需启动微信开发者工具即可本地调试和自动化测试。</text>
   </view>
   <view class="card">
     <view class="section-title">当前运行环境</view>

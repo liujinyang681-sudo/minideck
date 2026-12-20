@@ -96,6 +96,7 @@ function buildNativeSingleExecutable(edition) {
   const outputExe = path.join(OUT_DIR, binName);
 
   const moduleFiles = [
+    'packages/compiler/esm.js',
     'packages/compiler/wxml.js',
     'packages/compiler/wxss.js',
     'packages/compiler/project.js',

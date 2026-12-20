@@ -1,10 +1,11 @@
 /**
- * WXA Runner 逻辑层运行时（AppService 线程，运行在独立隐藏 iframe 中）。
+ * MiniDeck 逻辑层运行时（AppService 线程，运行在独立隐藏 iframe 中）。
  * 完整模拟微信双线程架构中的 Service 线程：
- * - 维护 App / Page / Component 实例与 10 层页面栈
- * - 支持 wxa.setup.js（seedStorage / mockApi / interceptRequest / defineSetup）
+ * - 维护 App / Page / Component / Behavior 实例与 10 层页面栈
+ * - 支持自定义组件全生命周期（created / attached / ready / detached）、observers、behaviors 与稳定实例 ID
+ * - 支持 miniprogram_npm 模块解析与 wxa.setup.js（seedStorage / mockApi / interceptRequest / defineSetup）
  * - 支持 JS 细粒度热替换（保留页面栈与当前 page.data）
- * - 提供与当前设备视口、网络状态、模拟定位实时联动的 wx.* API
+ * - 提供与设备视口、网络状态、模拟定位实时联动的 wx.* API（含 createSelectorQuery / nextTick / createAnimation）
  * - 向宿主调试台实时上报 Console、Network、AppData 与 Storage 状态
  */
 (function () {
@@ -25,7 +26,7 @@
   // 与宿主工具栏/高级设置实时同步的设备运行环境
   var deviceEnv = {
     name: 'iPhone 15',
-    brand: 'wxa-runner',
+    brand: 'minideck',
     model: 'iPhone 15',
     width: 393,
     height: 852,
@@ -77,9 +78,31 @@
     };
   });
 
+  function tryResolveExact(candidate) {
+    if (modules[candidate]) return candidate;
+    if (modules[candidate + '.js']) return candidate + '.js';
+    if (modules[candidate + '/index.js']) return candidate + '/index.js';
+    return null;
+  }
+
   function normalizeModulePath(fromId, request) {
+    var req = String(request || '');
     var baseDir = fromId.includes('/') ? fromId.slice(0, fromId.lastIndexOf('/')) : '';
-    var combined = request.startsWith('/') ? request.slice(1) : baseDir ? baseDir + '/' + request : request;
+
+    // 1. 裸包名优先按微信小程序规范逐级向上查找 miniprogram_npm
+    if (req && !req.startsWith('./') && !req.startsWith('../') && !req.startsWith('/')) {
+      var segs = baseDir ? baseDir.split('/') : [];
+      for (var d = segs.length; d >= 0; d--) {
+        var prefix = d > 0 ? segs.slice(0, d).join('/') + '/' : '';
+        var npmHit = tryResolveExact(prefix + 'miniprogram_npm/' + req);
+        if (npmHit) return npmHit;
+      }
+      var directHit = tryResolveExact(req);
+      if (directHit) return directHit;
+    }
+
+    // 2. 相对路径 / 绝对路径解析
+    var combined = req.startsWith('/') ? req.slice(1) : baseDir ? baseDir + '/' + req : req;
     var parts = combined.split('/');
     var resolved = [];
     for (var i = 0; i < parts.length; i++) {
@@ -89,21 +112,18 @@
       else resolved.push(p);
     }
     var joined = resolved.join('/');
-    if (modules[joined]) return joined;
-    if (modules[joined + '.js']) return joined + '.js';
-    if (modules[joined + '/index.js']) return joined + '/index.js';
-    return joined;
+    return tryResolveExact(joined) || joined;
   }
 
   function loadModuleById(id, forceReload) {
     if (!forceReload && moduleCache[id]) return moduleCache[id].exports;
     var factory = modules[id];
     if (!factory) {
-      throw new Error('[wxa-service] 未找到模块: ' + id);
+      throw new Error('[MiniDeck Service] 未找到模块: ' + id);
     }
     var mod = { exports: {} };
     moduleCache[id] = mod;
-    factory(createRequire(id), mod, mod.exports, wx, App, Page, Component, getApp, getCurrentPages);
+    factory(createRequire(id), mod, mod.exports, wx, App, Page, Component, Behavior, getApp, getCurrentPages);
     return mod.exports;
   }
 
@@ -111,7 +131,7 @@
     return function require(request) {
       var id = normalizeModulePath(fromId, request);
       if (!modules[id] && !moduleCache[id]) {
-        throw new Error('[wxa-service] 未找到模块: ' + request + ' (解析为 ' + id + ')');
+        throw new Error('[MiniDeck Service] 未找到模块: ' + request + ' (解析为 ' + id + ')');
       }
       return loadModuleById(id, false);
     };
@@ -130,7 +150,7 @@
     if (!tokens.length) return;
     for (var k = 0; k < tokens.length; k++) {
       if (FORBIDDEN_KEYS[String(tokens[k])]) {
-        console.warn('[wxa-service] 已拦截潜在原型链污染路径:', rawPath);
+        console.warn('[MiniDeck Service] 已拦截潜在原型链污染路径:', rawPath);
         return;
       }
     }
@@ -187,6 +207,333 @@
   function Component(options) {
     if (currentRegisterRoute) {
       componentDefs[currentRegisterRoute] = options || {};
+    }
+  }
+
+  function Behavior(options) {
+    return Object.assign({ __isBehavior: true }, options || {});
+  }
+
+  function getByPath(obj, rawPath) {
+    if (!obj || !rawPath) return undefined;
+    var tokens = [];
+    String(rawPath).replace(/([^.\[\]]+)|\[(\d+)\]/g, function (_, key, idx) {
+      tokens.push(idx !== undefined ? Number(idx) : key);
+    });
+    var curr = obj;
+    for (var i = 0; i < tokens.length; i++) {
+      if (curr === null || curr === undefined) return undefined;
+      curr = curr[tokens[i]];
+    }
+    return curr;
+  }
+
+  function getPropDefaultValue(propDef) {
+    if (propDef === null || propDef === undefined) return null;
+    if (propDef === String) return '';
+    if (propDef === Number) return 0;
+    if (propDef === Boolean) return false;
+    if (propDef === Array) return [];
+    if (propDef === Object) return null;
+    if (typeof propDef === 'object') {
+      if (Object.prototype.hasOwnProperty.call(propDef, 'value')) {
+        return clone(propDef.value);
+      }
+      return getPropDefaultValue(propDef.type);
+    }
+    return null;
+  }
+
+  /**
+   * 递归合并 Behavior 链与组件自身定义（完全遵循微信 behaviors 合并规则）。
+   */
+  function resolveComponentDef(rawDef) {
+    var merged = {
+      properties: {},
+      data: {},
+      methods: {},
+      observers: [],
+      lifetimes: { created: [], attached: [], ready: [], moved: [], detached: [] },
+      options: {},
+    };
+    if (!rawDef || typeof rawDef !== 'object') return merged;
+
+    function applyOne(def) {
+      if (!def || typeof def !== 'object') return;
+      if (Array.isArray(def.behaviors)) {
+        def.behaviors.forEach(function (beh) {
+          if (beh && typeof beh === 'object') applyOne(beh);
+        });
+      }
+      if (def.options && typeof def.options === 'object') {
+        Object.assign(merged.options, def.options);
+      }
+      if (def.properties && typeof def.properties === 'object') {
+        Object.assign(merged.properties, def.properties);
+      }
+      if (def.data && typeof def.data === 'object') {
+        Object.assign(merged.data, clone(def.data));
+      }
+      if (def.methods && typeof def.methods === 'object') {
+        Object.assign(merged.methods, def.methods);
+      }
+      if (def.observers && typeof def.observers === 'object') {
+        Object.keys(def.observers).forEach(function (expr) {
+          if (typeof def.observers[expr] === 'function') {
+            merged.observers.push({ expr: expr, fn: def.observers[expr] });
+          }
+        });
+      }
+      ['created', 'attached', 'ready', 'moved', 'detached'].forEach(function (hook) {
+        var fn = (def.lifetimes && typeof def.lifetimes[hook] === 'function')
+          ? def.lifetimes[hook]
+          : (typeof def[hook] === 'function' ? def[hook] : null);
+        if (fn) merged.lifetimes[hook].push(fn);
+      });
+    }
+
+    applyOne(rawDef);
+    return merged;
+  }
+
+  function matchObserverExpr(expr, changedKeys) {
+    var trimmed = String(expr || '').trim();
+    if (!trimmed) return false;
+    if (trimmed === '**') return changedKeys.length > 0;
+    var watchFields = trimmed.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+    for (var i = 0; i < watchFields.length; i++) {
+      var wf = watchFields[i];
+      if (wf === '**') return true;
+      var baseWf = wf.replace(/\.\*\*$/, '');
+      for (var j = 0; j < changedKeys.length; j++) {
+        var ck = changedKeys[j];
+        if (ck === baseWf || ck.startsWith(baseWf + '.') || ck.startsWith(baseWf + '[') || baseWf.startsWith(ck + '.')) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function invokeComponentObservers(compInst, mergedDef, changedKeys) {
+    if (!changedKeys || !changedKeys.length || !mergedDef.observers.length) return;
+    mergedDef.observers.forEach(function (obs) {
+      if (!matchObserverExpr(obs.expr, changedKeys)) return;
+      var fields = obs.expr.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+      var args = fields.map(function (f) {
+        if (f === '**') return clone(compInst.data);
+        var clean = f.replace(/\.\*\*$/, '');
+        return clone(getByPath(compInst.data, clean));
+      });
+      try {
+        obs.fn.apply(compInst, args);
+      } catch (err) {
+        console.error('[Component observer Error]', compInst.is, obs.expr, err);
+      }
+    });
+  }
+
+  function runComponentLifetime(compInst, mergedDef, hookName) {
+    var hooks = (mergedDef.lifetimes && mergedDef.lifetimes[hookName]) || [];
+    hooks.forEach(function (fn) {
+      try {
+        fn.call(compInst);
+      } catch (err) {
+        console.error('[Component.' + hookName + ' Error]', compInst.is, err);
+      }
+    });
+  }
+
+  function pushComponentsDataToWebview(entry) {
+    WeixinJSBridge.publish(
+      'appDataChange',
+      {
+        data: clone(entry.instance.data),
+        componentsData: clone(entry.instance.__componentsData__),
+      },
+      [entry.webviewId]
+    );
+    emitAppDataSnapshot();
+  }
+
+  function ensureComponentInstance(entry, descriptor) {
+    var instKey = descriptor.instKey;
+    var compRoute = descriptor.compRoute;
+    var rawDef = componentDefs[compRoute] || {};
+    var mergedDef = resolveComponentDef(rawDef);
+    var incomingProps = descriptor.props || {};
+    var compEvents = descriptor.events || {};
+
+    var existing = entry.componentInstances[instKey];
+    if (existing) {
+      existing.__events__ = compEvents;
+      existing.id = descriptor.id || existing.id || '';
+      existing.dataset = clone(descriptor.dataset || {});
+      var changedPropKeys = [];
+      Object.keys(mergedDef.properties).forEach(function (propName) {
+        if (!Object.prototype.hasOwnProperty.call(incomingProps, propName)) return;
+        var nextVal = incomingProps[propName];
+        var prevVal = existing.properties[propName];
+        if (JSON.stringify(prevVal) !== JSON.stringify(nextVal)) {
+          existing.properties[propName] = clone(nextVal);
+          existing.data[propName] = clone(nextVal);
+          changedPropKeys.push(propName);
+          var propDef = mergedDef.properties[propName];
+          if (propDef && typeof propDef === 'object' && typeof propDef.observer === 'function') {
+            try {
+              propDef.observer.call(existing, clone(nextVal), clone(prevVal));
+            } catch (err) {
+              console.error('[Component property.observer Error]', compRoute, propName, err);
+            }
+          }
+        }
+      });
+      // 同时同步未在 properties 显式声明的透传属性
+      Object.keys(incomingProps).forEach(function (propName) {
+        if (Object.prototype.hasOwnProperty.call(mergedDef.properties, propName)) return;
+        var nextVal = incomingProps[propName];
+        if (JSON.stringify(existing.properties[propName]) !== JSON.stringify(nextVal)) {
+          existing.properties[propName] = clone(nextVal);
+          existing.data[propName] = clone(nextVal);
+          changedPropKeys.push(propName);
+        }
+      });
+      if (changedPropKeys.length) {
+        entry.instance.__componentsData__[instKey] = existing.data;
+        invokeComponentObservers(existing, existing.__mergedDef__, changedPropKeys);
+        pushComponentsDataToWebview(entry);
+      }
+      return existing;
+    }
+
+    // 创建全新持久化组件实例
+    var initialProps = {};
+    Object.keys(mergedDef.properties).forEach(function (propName) {
+      initialProps[propName] = Object.prototype.hasOwnProperty.call(incomingProps, propName)
+        ? clone(incomingProps[propName])
+        : getPropDefaultValue(mergedDef.properties[propName]);
+    });
+    Object.keys(incomingProps).forEach(function (propName) {
+      if (!Object.prototype.hasOwnProperty.call(initialProps, propName)) {
+        initialProps[propName] = clone(incomingProps[propName]);
+      }
+    });
+
+    var initialData = Object.assign({}, clone(mergedDef.data || {}), clone(initialProps));
+    var dirtyDuringInit = false;
+
+    var compInst = {
+      is: compRoute,
+      id: descriptor.id || '',
+      dataset: clone(descriptor.dataset || {}),
+      __instKey__: instKey,
+      __mergedDef__: mergedDef,
+      __events__: compEvents,
+      data: initialData,
+      properties: initialProps,
+      setData: function (patch, callback) {
+        if (!patch || typeof patch !== 'object') return;
+        var changedKeys = Object.keys(patch);
+        changedKeys.forEach(function (pk) {
+          setByPath(compInst.data, pk, clone(patch[pk]));
+        });
+        entry.instance.__componentsData__[instKey] = compInst.data;
+        invokeComponentObservers(compInst, mergedDef, changedKeys);
+        if (compInst.__initializing__) {
+          dirtyDuringInit = true;
+        } else {
+          pushComponentsDataToWebview(entry);
+        }
+        if (typeof callback === 'function') {
+          setTimeout(callback, 0);
+        }
+      },
+      triggerEvent: function (customEventName, detail, option) {
+        var parentHandler = compInst.__events__ && compInst.__events__[String(customEventName || '').toLowerCase()];
+        if (parentHandler && typeof entry.instance[parentHandler] === 'function') {
+          entry.instance[parentHandler]({
+            type: customEventName,
+            detail: detail !== undefined ? detail : {},
+            currentTarget: { id: compInst.id, dataset: clone(compInst.dataset) },
+            target: { id: compInst.id, dataset: clone(compInst.dataset) },
+          });
+        }
+      },
+      createSelectorQuery: function () {
+        return wx.createSelectorQuery().in(compInst);
+      },
+      selectComponent: function (selector) {
+        return selectComponentsInPage(entry, selector, true);
+      },
+      selectAllComponents: function (selector) {
+        return selectComponentsInPage(entry, selector, false);
+      },
+    };
+
+    Object.keys(mergedDef.methods).forEach(function (mName) {
+      if (typeof mergedDef.methods[mName] === 'function') {
+        compInst[mName] = mergedDef.methods[mName].bind(compInst);
+      }
+    });
+
+    entry.componentInstances[instKey] = compInst;
+    entry.instance.__componentsData__[instKey] = compInst.data;
+
+    compInst.__initializing__ = true;
+    runComponentLifetime(compInst, mergedDef, 'created');
+    var initKeys = Object.keys(initialProps);
+    if (initKeys.length) {
+      invokeComponentObservers(compInst, mergedDef, initKeys);
+    }
+    runComponentLifetime(compInst, mergedDef, 'attached');
+    compInst.__initializing__ = false;
+
+    if (dirtyDuringInit) {
+      pushComponentsDataToWebview(entry);
+    }
+    setTimeout(function () {
+      if (entry.componentInstances[instKey] === compInst) {
+        runComponentLifetime(compInst, mergedDef, 'ready');
+      }
+    }, 0);
+
+    return compInst;
+  }
+
+  function selectComponentsInPage(entry, selector, single) {
+    var sel = String(selector || '').trim();
+    var hits = [];
+    Object.keys(entry.componentInstances || {}).forEach(function (k) {
+      var inst = entry.componentInstances[k];
+      if (!inst) return;
+      if (sel.startsWith('#') && inst.id === sel.slice(1)) hits.push(inst);
+      else if (sel.startsWith('.') && inst.is.indexOf(sel.slice(1)) !== -1) hits.push(inst);
+      else if (inst.is === sel) hits.push(inst);
+    });
+    return single ? (hits[0] || null) : hits;
+  }
+
+  function syncPageComponents(entry, descriptors) {
+    var activeKeys = Object.create(null);
+    (descriptors || []).forEach(function (desc) {
+      if (!desc || !desc.instKey) return;
+      activeKeys[desc.instKey] = true;
+      ensureComponentInstance(entry, desc);
+    });
+
+    // 卸载视图层已移除的组件实例，触发 detached 生命周期
+    var removedAny = false;
+    Object.keys(entry.componentInstances).forEach(function (k) {
+      if (!activeKeys[k]) {
+        var inst = entry.componentInstances[k];
+        delete entry.componentInstances[k];
+        delete entry.instance.__componentsData__[k];
+        runComponentLifetime(inst, inst.__mergedDef__, 'detached');
+        removedAny = true;
+      }
+    });
+    if (removedAny) {
+      emitAppDataSnapshot();
     }
   }
 
@@ -672,6 +1019,110 @@
     vibrateShort: function (opts) {
       callResult(opts, true, { errMsg: 'vibrateShort:ok' });
     },
+    nextTick: function (fn) {
+      if (typeof fn === 'function') {
+        Promise.resolve().then(fn);
+      }
+    },
+    createSelectorQuery: function () {
+      var scopeCompKey = '';
+      var tasks = [];
+      var callbacks = [];
+      var query = {
+        in: function (compInst) {
+          if (compInst && compInst.__instKey__) {
+            scopeCompKey = compInst.__instKey__;
+          }
+          return query;
+        },
+        select: function (selector) {
+          return makeNodeRef(selector, false);
+        },
+        selectAll: function (selector) {
+          return makeNodeRef(selector, true);
+        },
+        selectViewport: function () {
+          return makeNodeRef('__viewport__', false);
+        },
+        exec: function (done) {
+          var top = pageStack[pageStack.length - 1];
+          if (!top) {
+            var empty = tasks.map(function () { return null; });
+            if (typeof done === 'function') done(empty);
+            return query;
+          }
+          var pendingTasks = tasks.slice();
+          var pendingCbs = callbacks.slice();
+          tasks = [];
+          callbacks = [];
+          WeixinJSBridge.invoke(
+            'selectorQuery',
+            { webviewId: top.webviewId, scopeCompKey: scopeCompKey, tasks: pendingTasks },
+            function (res) {
+              var results = (res && Array.isArray(res.results)) ? res.results : [];
+              pendingCbs.forEach(function (cb, idx) {
+                if (typeof cb === 'function') cb(results[idx] !== undefined ? results[idx] : null);
+              });
+              if (typeof done === 'function') done(results);
+            }
+          );
+          return query;
+        },
+      };
+
+      function makeNodeRef(selector, all) {
+        return {
+          boundingClientRect: function (cb) {
+            tasks.push({ selector: selector, all: all, mode: 'rect' });
+            callbacks.push(cb);
+            return query;
+          },
+          scrollOffset: function (cb) {
+            tasks.push({ selector: selector, all: all, mode: 'scrollOffset' });
+            callbacks.push(cb);
+            return query;
+          },
+          fields: function (fieldOpts, cb) {
+            tasks.push({ selector: selector, all: all, mode: 'fields', fields: fieldOpts || {} });
+            callbacks.push(cb);
+            return query;
+          },
+          context: function (cb) {
+            tasks.push({ selector: selector, all: all, mode: 'fields', fields: { context: true } });
+            callbacks.push(cb);
+            return query;
+          },
+        };
+      }
+      return query;
+    },
+    createAnimation: function (opts) {
+      var baseOpts = Object.assign({ duration: 400, timingFunction: 'linear', delay: 0, transformOrigin: '50% 50% 0' }, opts || {});
+      var actions = [];
+      var currentRules = [];
+      var anim = {
+        opacity: function (v) { currentRules.push({ type: 'style', args: ['opacity', v] }); return anim; },
+        backgroundColor: function (v) { currentRules.push({ type: 'style', args: ['background-color', v] }); return anim; },
+        width: function (v) { currentRules.push({ type: 'style', args: ['width', typeof v === 'number' ? v + 'px' : v] }); return anim; },
+        height: function (v) { currentRules.push({ type: 'style', args: ['height', typeof v === 'number' ? v + 'px' : v] }); return anim; },
+        translate: function (x, y) { currentRules.push({ type: 'translate', args: [x || 0, y || 0] }); return anim; },
+        translateX: function (x) { currentRules.push({ type: 'translateX', args: [x || 0] }); return anim; },
+        translateY: function (y) { currentRules.push({ type: 'translateY', args: [y || 0] }); return anim; },
+        scale: function (sx, sy) { currentRules.push({ type: 'scale', args: [sx, sy === undefined ? sx : sy] }); return anim; },
+        rotate: function (deg) { currentRules.push({ type: 'rotate', args: [deg || 0] }); return anim; },
+        step: function (stepOpts) {
+          actions.push({ animates: currentRules.slice(), option: Object.assign({}, baseOpts, stepOpts || {}) });
+          currentRules = [];
+          return anim;
+        },
+        export: function () {
+          var out = { actions: actions.slice() };
+          actions = [];
+          return out;
+        },
+      };
+      return anim;
+    },
   };
 
   var setupHelpers = {
@@ -707,6 +1158,7 @@
   window.App = App;
   window.Page = Page;
   window.Component = Component;
+  window.Behavior = Behavior;
   window.getApp = getApp;
   window.getCurrentPages = getCurrentPages;
   window.defineSetup = setupHelpers.defineSetup;
@@ -748,7 +1200,25 @@
       });
     }
 
-    pageStack.push({ webviewId: webviewId, route: route, options: options || {}, instance: instance });
+    var pageEntry = {
+      webviewId: webviewId,
+      route: route,
+      options: options || {},
+      instance: instance,
+      componentInstances: Object.create(null),
+    };
+
+    instance.createSelectorQuery = function () {
+      return wx.createSelectorQuery();
+    };
+    instance.selectComponent = function (selector) {
+      return selectComponentsInPage(pageEntry, selector, true);
+    };
+    instance.selectAllComponents = function (selector) {
+      return selectComponentsInPage(pageEntry, selector, false);
+    };
+
+    pageStack.push(pageEntry);
 
     WeixinJSBridge.publish(
       'initPageView',
@@ -955,11 +1425,24 @@
       });
       if (idx !== -1) {
         var removed = pageStack.splice(idx, 1)[0];
+        Object.keys(removed.componentInstances || {}).forEach(function (k) {
+          var ci = removed.componentInstances[k];
+          if (ci) runComponentLifetime(ci, ci.__mergedDef__, 'detached');
+        });
+        removed.componentInstances = Object.create(null);
         if (typeof removed.instance.onUnload === 'function') {
           removed.instance.onUnload();
         }
       }
       emitAppDataSnapshot();
+      return;
+    }
+
+    if (msg.type === 'syncComponents') {
+      var syncEntry = findPageEntry(msg.webviewId);
+      if (syncEntry) {
+        syncPageComponents(syncEntry, msg.components || []);
+      }
       return;
     }
 
@@ -972,47 +1455,30 @@
 
       if (payload.componentAlias) {
         var compRoute =
-          manifest &&
-          manifest.pages[entry.route] &&
-          manifest.pages[entry.route].usingComponents &&
-          manifest.pages[entry.route].usingComponents[payload.componentAlias];
-        var compDef = compRoute ? componentDefs[compRoute] : null;
-        var compMethod = compDef && compDef.methods && compDef.methods[handlerName];
-        if (typeof compMethod === 'function') {
-          var instKey = payload.componentInstanceKey || payload.componentAlias;
-          if (!entry.instance.__componentsData__[instKey]) {
-            entry.instance.__componentsData__[instKey] = clone(compDef.data || {});
-          }
-          var compCtx = {
-            data: entry.instance.__componentsData__[instKey],
-            properties: payload.componentProps || {},
-            setData: function (patch) {
-              if (!patch || typeof patch !== 'object') return;
-              Object.keys(patch).forEach(function (pk) {
-                setByPath(compCtx.data, pk, clone(patch[pk]));
-              });
-              entry.instance.__componentsData__[instKey] = compCtx.data;
-              WeixinJSBridge.publish(
-                'appDataChange',
-                {
-                  data: clone(entry.instance.data),
-                  componentsData: clone(entry.instance.__componentsData__),
-                },
-                [entry.webviewId]
-              );
-              emitAppDataSnapshot();
-            },
-            triggerEvent: function (customEventName, detail) {
-              var parentHandler = payload.componentEvents && payload.componentEvents[customEventName.toLowerCase()];
-              if (parentHandler && typeof entry.instance[parentHandler] === 'function') {
-                entry.instance[parentHandler]({ type: customEventName, detail: detail || {} });
-              }
-            },
-          };
-          try {
-            compMethod.call(compCtx, eventObj);
-          } catch (err) {
-            console.error('[Component Event Error]', instKey, handlerName, err);
+          payload.componentRoute ||
+          (manifest &&
+            manifest.pages[entry.route] &&
+            manifest.pages[entry.route].usingComponents &&
+            manifest.pages[entry.route].usingComponents[payload.componentAlias]);
+        var instKey = payload.componentInstanceKey || payload.componentAlias;
+        var compInst = entry.componentInstances[instKey];
+        if (!compInst && compRoute) {
+          compInst = ensureComponentInstance(entry, {
+            instKey: instKey,
+            alias: payload.componentAlias,
+            compRoute: compRoute,
+            props: payload.componentProps || {},
+            events: payload.componentEvents || {},
+          });
+        }
+        if (compInst) {
+          compInst.__events__ = payload.componentEvents || compInst.__events__ || {};
+          if (typeof compInst[handlerName] === 'function') {
+            try {
+              compInst[handlerName](eventObj);
+            } catch (err) {
+              console.error('[Component Event Error]', instKey, handlerName, err);
+            }
           }
         }
         return;

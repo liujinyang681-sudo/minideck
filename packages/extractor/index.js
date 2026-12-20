@@ -26,7 +26,7 @@ export function resolveRuntimeAdapter(options = {}) {
 
   return {
     mode: 'builtin-opensource',
-    label: 'WXA Runner 内置开源双线程运行时',
+    label: 'MiniDeck 内置开源双线程运行时',
     baseLibDir: null,
     detectedFiles: [],
     usesOfficialBinaries: false,

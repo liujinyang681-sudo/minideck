@@ -195,7 +195,7 @@ function sendSafeFile(res, rootDir, relPath) {
 }
 
 /**
- * 创建 WXA Runner 开发服务器（支持双线程运行时、目录浏览与项目热切换、源码预览、一键构建、CORS 代理与 SSE HMR）。
+ * 创建 MiniDeck 开发服务器（支持双线程运行时、Preview/Studio 双版本、目录浏览与项目热切换、源码编辑、一键构建、CORS 代理与 SSE HMR）。
  */
 export function createDevServer(options = {}) {
   let projectDir = path.resolve(options.projectDir || process.cwd());

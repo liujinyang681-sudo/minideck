@@ -4,7 +4,7 @@
  * 供视图层运行时（webview）执行响应式渲染与精细化热更新。
  */
 
-const VOID_TAGS = new Set(['input', 'image', 'icon', 'progress', 'br', 'hr']);
+const VOID_TAGS = new Set(['input', 'image', 'icon', 'progress', 'br', 'hr', 'import', 'include']);
 
 /**
  * 将包含 {{ ... }} 的字符串拆分为静态文本和表达式片段数组。
@@ -238,36 +238,107 @@ function extractStaticAttr(attrVal) {
 }
 
 /**
- * 编译 WXML 源文件，提取 <template name="..."> 与 <wxs module="..."> 定义。
+ * 编译 WXML 源文件，支持：
+ * - <template name="..."> 模板提取
+ * - <import src="..." /> 跨文件模板导入（自动防循环引用）
+ * - <include src="..." /> 跨文件任意层级片段内联展开（自动防循环引用）
+ * - <wxs module="..."> 内联与外链 WXS 提取
  * @param {string} source
  * @param {string} filePath
  * @param {object} [options]
- * @param {function} [options.readWxsFile] 外链 .wxs 读取回调 (src) => string
+ * @param {function} [options.readWxsFile] 外链 .wxs 读取回调 (src, fromFile) => string
+ * @param {function} [options.readWxmlFile] 跨文件 .wxml 读取回调 (src, fromFile) => { path, content } | string | null
+ * @param {Set<string>} [options._visited] 内部循环引用防护集合
  */
 export function compileWxml(source, filePath = '', options = {}) {
+  const visited = options._visited || new Set();
+  const currentKey = filePath || '<inline>';
+  const nextVisited = new Set(visited);
+  nextVisited.add(currentKey);
+
   const ast = parseWxml(source);
   const templates = {};
   const wxsModules = [];
-  const body = [];
 
-  for (const node of ast) {
-    if (node.type === 'element' && node.tag === 'template' && node.attrs.name) {
-      const tplName = extractStaticAttr(node.attrs.name);
-      templates[tplName] = node.children;
-    } else if (node.type === 'element' && node.tag === 'wxs') {
-      const modName = extractStaticAttr(node.attrs.module);
-      const src = extractStaticAttr(node.attrs.src);
-      let code = node.rawContent || '';
-      if (src && typeof options.readWxsFile === 'function') {
-        code = options.readWxsFile(src) || '';
-      }
-      if (modName && code) {
-        wxsModules.push({ module: modName, src: src || '', code });
-      }
-    } else {
-      body.push(node);
+  const loadExternalWxml = (src) => {
+    if (!src || typeof options.readWxmlFile !== 'function') return null;
+    const loaded = options.readWxmlFile(src, filePath);
+    if (!loaded) return null;
+    if (typeof loaded === 'string') {
+      return { path: src, content: loaded };
     }
-  }
+    if (loaded && typeof loaded.content === 'string') {
+      return { path: loaded.path || src, content: loaded.content };
+    }
+    return null;
+  };
+
+  /**
+   * 递归展开 AST 中的 <include>、提取任意层级的 <template name> / <import> / <wxs>。
+   */
+  const walkNodes = (nodes) => {
+    const out = [];
+    for (const node of nodes) {
+      if (node.type !== 'element') {
+        out.push(node);
+        continue;
+      }
+      if (node.tag === 'template' && node.attrs.name) {
+        const tplName = extractStaticAttr(node.attrs.name);
+        templates[tplName] = walkNodes(node.children || []);
+        continue;
+      }
+      if (node.tag === 'wxs') {
+        const modName = extractStaticAttr(node.attrs.module);
+        const src = extractStaticAttr(node.attrs.src);
+        let code = node.rawContent || '';
+        if (src && typeof options.readWxsFile === 'function') {
+          code = options.readWxsFile(src, filePath) || '';
+        }
+        if (modName && code) {
+          wxsModules.push({ module: modName, src: src || '', code });
+        }
+        continue;
+      }
+      if (node.tag === 'import') {
+        const src = extractStaticAttr(node.attrs.src);
+        const ext = loadExternalWxml(src);
+        if (ext && !nextVisited.has(ext.path)) {
+          const imported = compileWxml(ext.content, ext.path, {
+            ...options,
+            _visited: nextVisited,
+          });
+          Object.assign(templates, imported.templates);
+        }
+        continue;
+      }
+      if (node.tag === 'include') {
+        const src = extractStaticAttr(node.attrs.src);
+        const ext = loadExternalWxml(src);
+        if (ext && !nextVisited.has(ext.path)) {
+          const included = compileWxml(ext.content, ext.path, {
+            ...options,
+            _visited: nextVisited,
+          });
+          // 微信规范：<include> 引入目标文件除 <template/> <wxs/> 外的所有代码
+          out.push(...included.ast);
+        }
+        continue;
+      }
+
+      if (node.children && node.children.length > 0) {
+        out.push({
+          ...node,
+          children: walkNodes(node.children),
+        });
+      } else {
+        out.push(node);
+      }
+    }
+    return out;
+  };
+
+  const body = walkNodes(ast);
 
   return {
     path: filePath,

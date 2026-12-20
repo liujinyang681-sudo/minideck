@@ -75,7 +75,8 @@
 | 维度 | 传统微信开发者工具 | 强转 H5 方案 | **MiniDeck** |
 | :--- | :--- | :--- | :--- |
 | 启动与内存占用 | 数 GB 内存、需扫码登录 | 需改写代码与构建适配 | **零依赖秒开，纯浏览器运行** |
-| 运行架构 | 双线程 | 单线程模拟 | **独立 iframe 双线程隔离 + WeixinJSBridge** |
+| 运行架构 | 双线程 | 单线程模拟 | **独立 iframe 双线程隔离 + WeixinJSBridge + 增量 Keyed DOM Diff** |
+| 自定义组件与生态 | 完整 | 受限 | **完整 `<slot>` / `Behavior` / `observers` / 全生命周期 + `miniprogram_npm` + 零依赖 ESM 转译** |
 | 项目打开与切换 | 命令行或重开窗口 | 修改构建配置 | **浏览器内可视化选文件夹 / 系统弹窗一键热切换** |
 | 细粒度热更新（HMR） | 经常全量重编译 | 依赖框架 | **WXSS / WXML / JS（含公共模块）原地热替换，保留页面栈与 `data`** |
 | 多端视口与自定义屏幕 | 预设有限 | 浏览器缩放 | **手机 / 折叠屏 / 平板 / 桌面 + 高级设置自定义分辨率与预设** |
@@ -124,16 +125,16 @@ flowchart LR
 前往 [Releases 页面](https://github.com/liujinyang681-sudo/minideck/releases/latest) 按你的**版本需求**（`Studio` 编辑版 或 `Preview` 仅预览版）与**操作系统**下载独立包：
 
 #### 1. MiniDeck Studio（代码编辑版 · 含内置编辑器与定时自动保存）
-- **Windows 64位（免装 Node.js）**：下载 **`minideck-studio-v1.4.1-windows-x64.exe`**，**直接双击即跑**（或把你的小程序文件夹直接拖到 `.exe` 图标上松手打开）！
-- **Windows 轻量版（x64 / ARM64）**：下载 `minideck-studio-v1.4.1-windows-portable.zip`，解压后双击 `start.bat`。
-- **macOS（Apple Silicon M 系列 & Intel）**：下载 `minideck-studio-v1.4.1-macos-universal.zip`，解压后运行 `./start.command`。
-- **Linux（x64 & ARM64）**：下载 `minideck-studio-v1.4.1-linux-universal.tar.gz`，解压后运行 `./start.sh`。
+- **Windows 64位（免装 Node.js）**：下载 **`minideck-studio-v1.5.0-windows-x64.exe`**，**直接双击即跑**（或把你的小程序文件夹直接拖到 `.exe` 图标上松手打开）！
+- **Windows 轻量版（x64 / ARM64）**：下载 `minideck-studio-v1.5.0-windows-portable.zip`，解压后双击 `start.bat`。
+- **macOS（Apple Silicon M 系列 & Intel）**：下载 `minideck-studio-v1.5.0-macos-universal.zip`，解压后运行 `./start.command`。
+- **Linux（x64 & ARM64）**：下载 `minideck-studio-v1.5.0-linux-universal.tar.gz`，解压后运行 `./start.sh`。
 
 #### 2. MiniDeck Preview（仅预览版 · 同原作者定位，内核级只读防误改）
-- **Windows 64位（免装 Node.js）**：下载 **`minideck-preview-v1.4.1-windows-x64.exe`**，直接双击或拖入文件夹即预览！
-- **Windows 轻量版（x64 / ARM64）**：下载 `minideck-preview-v1.4.1-windows-portable.zip`，解压后双击 `start-preview.bat`。
-- **macOS（Apple Silicon M 系列 & Intel）**：下载 `minideck-preview-v1.4.1-macos-universal.zip`，解压后运行 `./start-preview.command`。
-- **Linux（x64 & ARM64）**：下载 `minideck-preview-v1.4.1-linux-universal.tar.gz`，解压后运行 `./start-preview.sh`。
+- **Windows 64位（免装 Node.js）**：下载 **`minideck-preview-v1.5.0-windows-x64.exe`**，直接双击或拖入文件夹即预览！
+- **Windows 轻量版（x64 / ARM64）**：下载 `minideck-preview-v1.5.0-windows-portable.zip`，解压后双击 `start-preview.bat`。
+- **macOS（Apple Silicon M 系列 & Intel）**：下载 `minideck-preview-v1.5.0-macos-universal.zip`，解压后运行 `./start-preview.command`。
+- **Linux（x64 & ARM64）**：下载 `minideck-preview-v1.5.0-linux-universal.tar.gz`，解压后运行 `./start-preview.sh`。
 
 > **Windows 首次运行提示说明**：由于未购买商业 EV 代码签名证书，首次运行独立 `.exe` 如遇到 SmartScreen “未知发布者”提示，点 **「更多信息 → 仍要运行」** 即可，运行前可用同页 `SHA256SUMS.txt` 校验文件完整性；若本机已装 Node.js，下载上方对应轻量版源码包即可零弹窗透明运行。详见 [SECURITY.md](./SECURITY.md)。需要打包纯静态网页时，Windows 可直接双击或拖入文件夹到 `build.bat` 生成 `dist-wxa`。
 
@@ -144,7 +145,7 @@ flowchart LR
 git clone https://github.com/liujinyang681-sudo/minideck.git
 cd minideck
 
-# 2. 运行全部 23 项自动化、安全对抗与双版本隔离测试
+# 2. 运行全部 29 项自动化、增量 Diff、生态兼容与安全对抗测试
 node --test tests/*.test.js
 
 # 3. 启动 Studio 代码编辑版（默认，端口冲突自动避让）

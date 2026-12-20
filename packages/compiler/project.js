@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { compileWxml } from './wxml.js';
 import { compileWxss } from './wxss.js';
+import { transpileEsmToCjs } from './esm.js';
 
 /**
  * 将路径标准化为 POSIX 风格相对路径（无前导斜杠）。
@@ -43,22 +44,39 @@ function collectEntity(projectRoot, route, isComponent = false) {
   const jsSource = fs.existsSync(jsPath) ? fs.readFileSync(jsPath, 'utf-8') : '';
   const config = readJsonSafe(jsonPath, {});
 
-  const wxmlDir = path.dirname(wxmlPath);
-  const readWxsFile = (src) => {
+  const readRelativeFile = (src, fromFile) => {
+    const baseDir = fromFile ? path.dirname(path.join(projectRoot, fromFile)) : path.dirname(wxmlPath);
     const candidate = src.startsWith('/')
       ? path.join(projectRoot, src.slice(1))
-      : path.resolve(wxmlDir, src);
+      : path.resolve(baseDir, src);
     if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-      return fs.readFileSync(candidate, 'utf-8');
+      return {
+        path: toPosixRel(projectRoot, candidate),
+        content: fs.readFileSync(candidate, 'utf-8'),
+      };
     }
-    return '';
+    return null;
+  };
+
+  const readWxsFile = (src, fromFile) => {
+    const res = readRelativeFile(src, fromFile);
+    return res ? res.content : '';
+  };
+
+  const readWxmlFile = (src, fromFile) => {
+    const direct = readRelativeFile(src, fromFile);
+    if (direct) return direct;
+    if (!src.endsWith('.wxml')) {
+      return readRelativeFile(`${src}.wxml`, fromFile);
+    }
+    return null;
   };
 
   return {
     route: cleanRoute,
     isComponent,
     config,
-    wxml: compileWxml(wxmlSource, `${cleanRoute}.wxml`, { readWxsFile }),
+    wxml: compileWxml(wxmlSource, `${cleanRoute}.wxml`, { readWxsFile, readWxmlFile }),
     wxss: compileWxss(wxssSource, {
       filePath: wxssPath,
       projectRoot,
@@ -87,10 +105,56 @@ function collectAllJsModules(dir, projectRoot, modules) {
     } else if (entry.name.endsWith('.js')) {
       const id = toPosixRel(projectRoot, full);
       if (id === 'wxa.setup.js') continue;
-      const code = fs.readFileSync(full, 'utf-8');
+      const rawCode = fs.readFileSync(full, 'utf-8');
+      const code = transpileEsmToCjs(rawCode);
       modules.push({ id, code });
     }
   }
+}
+
+/**
+ * 按微信小程序规范解析 usingComponents 目标路径：
+ * 1. 支持相对路径（./、../）与项目绝对路径（/components/...）；
+ * 2. 支持目录自动补全 /index（例如 ./card -> ./card/index）；
+ * 3. 支持裸包名查找 miniprogram_npm（例如 @vant/weapp/button/index 或 @vant/weapp/button）。
+ */
+function resolveComponentTargetRoute(projectRoot, ownerRoute, rawTarget) {
+  const ownerDir = path.dirname(path.join(projectRoot, ownerRoute));
+
+  const tryBase = (absBase) => {
+    if (fs.existsSync(`${absBase}.wxml`) || fs.existsSync(`${absBase}.js`) || fs.existsSync(`${absBase}.json`)) {
+      return toPosixRel(projectRoot, absBase);
+    }
+    const indexBase = path.join(absBase, 'index');
+    if (fs.existsSync(`${indexBase}.wxml`) || fs.existsSync(`${indexBase}.js`) || fs.existsSync(`${indexBase}.json`)) {
+      return toPosixRel(projectRoot, indexBase);
+    }
+    return null;
+  };
+
+  // 1. 绝对路径 /... 或相对路径 ./ ../
+  if (rawTarget.startsWith('/') || rawTarget.startsWith('./') || rawTarget.startsWith('../')) {
+    const absTarget = rawTarget.startsWith('/')
+      ? path.join(projectRoot, rawTarget.slice(1))
+      : path.resolve(ownerDir, rawTarget);
+    return tryBase(absTarget) || toPosixRel(projectRoot, absTarget);
+  }
+
+  // 2. 裸路径：优先从当前目录逐级向上查找 miniprogram_npm
+  let cursor = ownerDir;
+  const normalizedRoot = path.resolve(projectRoot);
+  while (cursor && cursor.startsWith(normalizedRoot)) {
+    const npmCandidate = path.join(cursor, 'miniprogram_npm', rawTarget);
+    const found = tryBase(npmCandidate);
+    if (found) return found;
+    const parent = path.dirname(cursor);
+    if (parent === cursor) break;
+    cursor = parent;
+  }
+
+  // 3. 回退到项目根目录直接路径
+  const fallbackAbs = path.join(projectRoot, rawTarget);
+  return tryBase(fallbackAbs) || toPosixRel(projectRoot, fallbackAbs);
 }
 
 /**
@@ -102,13 +166,9 @@ function collectAllJsModules(dir, projectRoot, modules) {
  */
 function resolveComponents(projectRoot, ownerRoute, usingComponents, componentsMap) {
   if (!usingComponents || typeof usingComponents !== 'object') return;
-  const ownerDir = path.dirname(path.join(projectRoot, ownerRoute));
 
   for (const rawTarget of Object.values(usingComponents)) {
-    const absTarget = rawTarget.startsWith('/')
-      ? path.join(projectRoot, rawTarget.slice(1))
-      : path.resolve(ownerDir, rawTarget);
-    const compRoute = toPosixRel(projectRoot, absTarget);
+    const compRoute = resolveComponentTargetRoute(projectRoot, ownerRoute, rawTarget);
     if (componentsMap.has(compRoute)) continue;
     const entity = collectEntity(projectRoot, compRoute, true);
     componentsMap.set(compRoute, entity);
@@ -122,13 +182,9 @@ function resolveComponents(projectRoot, ownerRoute, usingComponents, componentsM
 function normalizeUsingComponents(projectRoot, ownerRoute, usingComponents) {
   const result = {};
   if (!usingComponents || typeof usingComponents !== 'object') return result;
-  const ownerDir = path.dirname(path.join(projectRoot, ownerRoute));
 
   for (const [alias, rawTarget] of Object.entries(usingComponents)) {
-    const absTarget = rawTarget.startsWith('/')
-      ? path.join(projectRoot, rawTarget.slice(1))
-      : path.resolve(ownerDir, rawTarget);
-    result[alias.toLowerCase()] = toPosixRel(projectRoot, absTarget);
+    result[alias.toLowerCase()] = resolveComponentTargetRoute(projectRoot, ownerRoute, rawTarget);
   }
   return result;
 }
@@ -239,7 +295,7 @@ export function bundleJsModules(jsModules, setupCode = '') {
 
   for (const mod of jsModules) {
     const safeId = JSON.stringify(mod.id);
-    chunks.push(`  __define(${safeId}, function(require, module, exports, wx, App, Page, Component, getApp, getCurrentPages) {`);
+    chunks.push(`  __define(${safeId}, function(require, module, exports, wx, App, Page, Component, Behavior, getApp, getCurrentPages) {`);
     chunks.push(mod.code);
     chunks.push(`\n  });\n//# sourceURL=wxa:///${mod.id}`);
   }

@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.0] - 2026-12-20
+
+### Added & Improved
+- **增量 Keyed DOM Diff / Patch 引擎（彻底告别全量 `innerHTML` 重建）**：
+  - 视图层 `webview.js` 引入基于稳定结构路径与 `wx:key` 的增量 DOM Diff 算法，原地复用未变更 DOM 节点、完整保留 `scrollTop` / 输入框焦点 / CSS 过渡动画与 `<canvas>` 上下文；配合统一事件委托表（`__wxaHandlers__`）消除重复监听与闭包过期问题。
+- **自定义组件能力全面完整化**：
+  - 取代渲染序号计数器，使用 `结构路径 + wx:key / id` 生成稳定组件实例 ID，列表增删/排序绝不串状态。
+  - 新增默认 `<slot>`、具名 `<slot name="...">`（按微信规范在父级作用域求值）与默认后备插槽内容。
+  - 逻辑层新增全局 `Behavior(options)`、递归 `behaviors` 链式混入、`created` / `attached` / `ready` / `detached` 全生命周期、`properties` 默认值与 `observer`、`observers`（支持单/多字段/嵌套路径/`**`）、`selectComponent` / `selectAllComponents`、嵌套组件与组件独立 `<wxs>`。
+- **`miniprogram_npm` 组件库生态与零依赖 ESM 转译**：
+  - 新增 `packages/compiler/esm.js` 零依赖词法屏蔽 ESM → CommonJS 转译器，支持常见 `import`/`export` 语法且不误伤字符串与注释。
+  - 编译器与逻辑层按微信小程序规范逐级向上查找 `miniprogram_npm` 组件与裸包名模块（含目录自动补全 `/index`），可直接承接 Vant Weapp / TDesign 及现代 ESM 小程序项目。
+- **跨文件模板与高频业务 API / 表单组件补齐**：
+  - WXML 编译器支持跨文件 `<import src="..." />` 与 `<include src="..." />`（内置循环引用防护）。
+  - 端到端实现 `wx.createSelectorQuery()`（支持 `.in(comp)`、`.select`、`.selectAll`、`.selectViewport`、`boundingClientRect`、`scrollOffset`、`fields`）、`wx.nextTick()`、`wx.createAnimation()`，以及 `<slider>`、`<checkbox-group>`/`<checkbox>`、`<radio-group>`/`<radio>`、`<video>` 组件。
+- **工程与品牌统一**：全面清理文档、架构白皮书与运行日志中残留的旧名 `WXA Runner` 统一为 `MiniDeck`；自动化测试扩展至 **29/29** 全部通过。
+
 ## [1.4.1] - 2026-12-20
 
 ### Added
