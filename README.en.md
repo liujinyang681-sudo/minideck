@@ -12,6 +12,7 @@ No heavy DevTools · No QR login · Visual folder picker · Phone/Tablet/Custom 
 [![License: MIT](https://img.shields.io/badge/License-MIT-07C160.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D18.0-339933.svg)](https://nodejs.org/)
 [![Dependencies](https://img.shields.io/badge/Dependencies-Zero-18181B.svg)](#quick-start)
+[![CI](https://github.com/liujinyang681-sudo/minideck/actions/workflows/ci.yml/badge.svg)](https://github.com/liujinyang681-sudo/minideck/actions/workflows/ci.yml)
 
 [简体中文](./README.md) | **English** | [Architecture Deep Dive](./docs/architecture.md)
 

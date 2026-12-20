@@ -12,7 +12,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-07C160.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D18.0-339933.svg)](https://nodejs.org/)
 [![Dependencies](https://img.shields.io/badge/Dependencies-Zero-18181B.svg)](#快速上手)
-[![CI](https://img.shields.io/badge/CI-Ubuntu%20%7C%20Windows%20%7C%20macOS-18181B.svg)](./docs/ci-workflow.yml)
+[![CI](https://github.com/liujinyang681-sudo/minideck/actions/workflows/ci.yml/badge.svg)](https://github.com/liujinyang681-sudo/minideck/actions/workflows/ci.yml)
 
 **简体中文** | [English](./README.en.md) | [架构设计白皮书](./docs/architecture.md) | [安全与签名说明](./SECURITY.md) | [npm 发布指南](./docs/npm-publish.md)
 
