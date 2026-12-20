@@ -1,9 +1,40 @@
+<wxs module="fmt">
+  function upper(str) {
+    return str ? str.toUpperCase() : '';
+  }
+  function badge(n) {
+    return n >= 5 ? 'HIGH' : 'OK';
+  }
+  module.exports = {
+    upper: upper,
+    badge: badge
+  };
+</wxs>
+
 <view class="container">
   <badge-card
-    title="WXA Runner 双线程运行时"
-    subtitle="点击触发自定义组件 triggerEvent · 视口可切手机/平板/自定义"
+    title="MiniDeck 双线程运行时"
+    subtitle="点击触发自定义组件 · 顶部可审查元素 / 扫码预览 / 切 32 款机型"
     bindcardtap="onCardTap"
   />
+
+  <view class="card">
+    <view class="section-title">轮播图与 WXS 模块（{{fmt.upper('swiper + wxs')}} · {{fmt.badge(count)}}）</view>
+    <swiper class="demo-swiper" indicator-dots="{{true}}" autoplay="{{true}}" interval="{{3500}}" circular="{{true}}" bindchange="onSwiperChange">
+      <swiper-item class="slide slide-1"><text class="slide-title">双线程隔离 · AppService + WebView</text></swiper-item>
+      <swiper-item class="slide slide-2"><text class="slide-title">32 款真实手机 / 平板 / 折叠屏视口</text></swiper-item>
+      <swiper-item class="slide slide-3"><text class="slide-title">WXS + Swiper + Picker + Element Inspector</text></swiper-item>
+    </swiper>
+    <view class="picker-row">
+      <picker mode="selector" range="{{cities}}" value="{{cityIdx}}" bindchange="onCityChange">
+        <view class="picker-trigger">
+          <text class="muted">Picker 选择城市：</text>
+          <text style="font-weight:600;">{{cities[cityIdx]}} ▾</text>
+        </view>
+      </picker>
+      <text class="muted">当前轮播 #{{swiperIdx + 1}}</text>
+    </view>
+  </view>
 
   <view class="card">
     <view class="section-title">计数器与 setData 同步</view>

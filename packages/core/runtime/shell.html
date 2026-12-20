@@ -58,6 +58,14 @@
       </div>
 
       <div class="topbar-right">
+        <button class="icon-btn" id="btn-inspect-toggle" title="审查页面 WXML 元素 (Element Inspector)">
+          <svg viewBox="0 0 24 24"><path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/><path d="M13 13l6 6"/></svg>
+          <span>审查</span>
+        </button>
+        <button class="icon-btn" id="btn-qr-modal" title="局域网真机扫码预览">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM18 14h3M14 18v3"/></svg>
+          <span>扫码</span>
+        </button>
         <button class="icon-btn" id="btn-theme" title="切换深色/浅色主题">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
         </button>
@@ -223,6 +231,26 @@
           </div>
 
           <!-- ===== 一级：调试 (inspector) ===== -->
+          <div class="sub-pane" id="pane-inspector-elements">
+            <div class="pane-toolbar">
+              <button class="btn-sm" id="btn-elements-pick">开启点选审查</button>
+              <button class="btn-sm" id="btn-elements-refresh">刷新 WXML 树</button>
+              <span style="flex:1;"></span>
+              <span class="tag" id="el-selected-tag">未选中</span>
+            </div>
+            <div class="pane-scroll" style="padding:0;display:flex;flex-direction:column;">
+              <div id="elements-tree" style="padding:8px;max-height:44%;overflow-y:auto;border-bottom:1px solid var(--border);">
+                <div style="font-size:12px;color:var(--text-muted);">点击「开启点选审查」并在手机画面中点击任意元素，或点「刷新 WXML 树」浏览结构。</div>
+              </div>
+              <div style="flex:1;overflow-y:auto;padding:10px;">
+                <div class="section-head"><span>盒模型与节点信息</span><span id="el-box-size">-</span></div>
+                <pre class="code-block" id="el-detail-box" style="margin-bottom:8px;">尚未选中元素</pre>
+                <div class="section-head"><span>计算样式 (Computed Style)</span></div>
+                <pre class="code-block" id="el-style-box" style="margin:0;">{}</pre>
+              </div>
+            </div>
+          </div>
+
           <div class="sub-pane active" id="pane-inspector-appdata">
             <div class="pane-toolbar">
               <input class="ctrl-input" id="appdata-filter" placeholder="过滤字段名..." style="flex:1;" />
@@ -544,7 +572,34 @@
     </div>
   </div>
 
+  <!-- 局域网真机扫码预览弹窗 -->
+  <div class="fs-modal-mask" id="qr-modal-mask">
+    <div class="fs-modal" style="width:420px;height:auto;" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title">
+      <div class="fs-modal-head">
+        <h3 id="qr-modal-title">真机局域网扫码预览</h3>
+        <button type="button" class="btn-sm" id="btn-qr-close">关闭</button>
+      </div>
+      <div class="settings-group-body" style="align-items:center;padding:16px;">
+        <div id="qr-svg-wrap" style="padding:10px;background:#ffffff;border:1px solid var(--border);border-radius:6px;"></div>
+        <div style="width:100%;display:flex;flex-direction:column;gap:8px;">
+          <div class="field-col">
+            <label for="qr-addr-select">选择本机局域网地址（需手机与电脑在同一 WiFi）</label>
+            <select class="ctrl-select" id="qr-addr-select"></select>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <input class="ctrl-input" id="qr-url-input" readonly style="flex:1;font-family:var(--font-mono);" />
+            <button type="button" class="btn-sm primary" id="btn-qr-copy">复制链接</button>
+          </div>
+          <div id="qr-tip-text" style="font-size:11px;color:var(--text-muted);line-height:1.5;">
+            使用手机相机或浏览器扫描上方二维码，即可在真机上实时访问并同步调试当前页面。
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <iframe id="service-frame" src="/__wxa__/service.html" title="WXA AppService"></iframe>
+  <script src="/__wxa__/runtime/qrcode.js"></script>
   <script src="/__wxa__/runtime/shell.js"></script>
 </body>
 </html>

@@ -4,6 +4,9 @@ Page({
     draft: '',
     badgeOn: false,
     apiOutput: '',
+    swiperIdx: 0,
+    cities: ['上海', '北京', '深圳', '杭州', '成都'],
+    cityIdx: 0,
     todos: [
       { id: 1, title: '编译 WXML 模板为 AST', done: true },
       { id: 2, title: '转换 WXSS rpx 自适应单位', done: true },
@@ -16,6 +19,14 @@ Page({
   },
   onCardTap(e) {
     wx.showToast({ title: '自定义组件点击 #' + e.detail.clicks });
+  },
+  onSwiperChange(e) {
+    this.setData({ swiperIdx: e.detail.current });
+  },
+  onCityChange(e) {
+    const idx = Number(e.detail.value) || 0;
+    this.setData({ cityIdx: idx });
+    wx.showToast({ title: '已切换城市: ' + this.data.cities[idx] });
   },
   increment() {
     this.setData({ count: this.data.count + 1 });

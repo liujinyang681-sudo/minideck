@@ -14,9 +14,26 @@
 [![Dependencies](https://img.shields.io/badge/Dependencies-Zero-18181B.svg)](#快速上手)
 [![CI](https://img.shields.io/badge/CI-Ubuntu%20%7C%20Windows%20%7C%20macOS-18181B.svg)](./docs/ci-workflow.yml)
 
-**简体中文** | [English](./README.en.md) | [架构设计白皮书](./docs/architecture.md)
+**简体中文** | [English](./README.en.md) | [架构设计白皮书](./docs/architecture.md) | [npm 发布指南](./docs/npm-publish.md)
 
 </div>
+
+---
+
+## 实机工作台预览
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./assets/screenshot-workbench.png" alt="MiniDeck WXML 元素审查器与 WXS/Swiper/Picker 实机效果" />
+      <br /><sub>交互式 WXML 元素审查器（Element Inspector）· WXS / Swiper / Picker · 真机局域网扫码</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./assets/screenshot-devices.png" alt="MiniDeck 32 款精准校准手机/平板/折叠屏设备库" />
+      <br /><sub>32 款精确校准设备库（英寸 + 逻辑视口 + 真实物理像素）· 搜索与分类筛选</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -91,10 +108,10 @@ flowchart LR
 
 前往 [Releases 页面](https://github.com/liujinyang681-sudo/minideck/releases/latest) 按你的系统下载独立包：
 
-- **Windows 64位（免装 Node.js）**：下载 **`minideck-v1.2.0-windows-x64.exe`**，**直接双击即跑**（或把你的小程序文件夹直接拖到 `.exe` 图标上松手打开）！
-- **Windows 轻量版（x64 / ARM64）**：下载 `minideck-v1.2.0-windows-portable.zip`，解压后双击 `start.bat`（支持拖入小程序文件夹）。
-- **macOS（Apple Silicon M 系列 & Intel）**：下载 `minideck-v1.2.0-macos-universal.zip`，解压后运行 `./start.command`。
-- **Linux（x64 & ARM64）**：下载 `minideck-v1.2.0-linux-universal.tar.gz`，解压后运行 `./start.sh`。
+- **Windows 64位（免装 Node.js）**：下载 **`minideck-v1.3.0-windows-x64.exe`**，**直接双击即跑**（或把你的小程序文件夹直接拖到 `.exe` 图标上松手打开）！
+- **Windows 轻量版（x64 / ARM64）**：下载 `minideck-v1.3.0-windows-portable.zip`，解压后双击 `start.bat`（支持拖入小程序文件夹）。
+- **macOS（Apple Silicon M 系列 & Intel）**：下载 `minideck-v1.3.0-macos-universal.zip`，解压后运行 `./start.command`。
+- **Linux（x64 & ARM64）**：下载 `minideck-v1.3.0-linux-universal.tar.gz`，解压后运行 `./start.sh`。
 - 需要打包纯静态网页时，Windows 可直接双击或拖入文件夹到 `build.bat` 生成 `dist-wxa`。
 
 ### 方式 B：命令行启动
@@ -131,7 +148,8 @@ node ./packages/cli/bin/wxa-runner.js dev ./examples/demo-miniapp --port 5173 --
 ## 工作台 1 / 2 级菜单功能地图
 
 - **项目**：`目录切换`（可视化浏览 / 系统弹窗 / 最近项目） · `文件源码`（树形只读预览 `.wxml`/`.wxss`/`.js`/`.json`） · `路由栈`（10 层页面栈状态与带参直达）
-- **调试**：`AppData`（页面/组件/全局数据实时树与搜索） · `Storage`（本地缓存增删改清） · `Network`（`wx.request` 与 Mock 拦截监控、搜索过滤与响应详情） · `Console`（逻辑层日志与桥接/HMR 分级过滤）
+- **调试**：`AppData`（页面/组件/全局数据实时树） · `Elements`（**交互式 WXML 元素审查器**：点选画面高亮、实时 WXML 树、盒模型与计算样式） · `Storage`（本地缓存增删改清） · `Network`（`wx.request` 与 Mock 拦截监控） · `Console`（逻辑层与桥接/HMR 分级日志）
+- **顶部快捷能力**：一键打开 **「审查」** 模式、一键弹出 **「扫码」** 局域网真机离线二维码预览、`Ctrl/Cmd + K` 聚焦路由地址栏。
 - **设备**：`机型预设`（手机 / 折叠屏 / 平板 / 桌面卡片网格 + 横竖屏旋转 + 自适应缩放） · `环境模拟`（硬件外框 / 无框纯视口 / WiFi·4G·3G 弱网·离线模拟）
 - **构建**：`静态部署`（一键打包纯静态站点） · `Playwright E2E`（一键生成并复制无头 E2E 测试脚本）
 - **设置**：`常规设置`（专业浅灰 / 工程炭黑主题、默认外框、恢复默认） · `高级设置`（**屏幕大小自定义 240–1920px**、DPR/状态栏/安全区、自定义预设保存与删除、模拟 GPS 经纬度）
@@ -186,12 +204,13 @@ minideck/
 
 - [x] 双线程隔离运行时（AppService + 10 层 WebView 栈 + WeixinJSBridge）
 - [x] 零依赖 WXML AST / WXSS `rpx` 编译器与精细化 HMR（WXSS / WXML / JS + 公共模块）
-- [x] 1/2 级菜单专业桌面 IDE 工作台与可视化本地目录选择/热切换
-- [x] 多设备视口（手机/折叠屏/平板/桌面）与高级设置自定义屏幕尺寸
-- [x] 纯静态站点一键打包、Playwright E2E Fixture 与全量安全/压力测试
-- [ ] WXS 脚本模块与 `<swiper>` / `<scroll-view>` 增强组件支持
+- [x] 1/2 级菜单专业桌面 IDE 工作台、可视化本地目录选择/热切换与三层多端口防冲突
+- [x] 32 款精确校准设备（手机/折叠屏/平板/桌面）与高级设置自定义屏幕尺寸
+- [x] `<wxs>` 内联/外链模块、`<swiper>` / `<scroll-view>` / `<picker>` / `<canvas>` 与 `navigationStyle: "custom"`
+- [x] 交互式 WXML 元素审查器（Element Inspector）与离线局域网真机二维码预览
+- [x] 独立单文件 `.exe` 与分系统发布包、纯静态站点打包、Playwright E2E 与 npm 发布配置
 - [ ] 分包按需懒加载与 Source Map 源码行号精准映射
-- [ ] 交互式 WXML DOM 元素审查器（Element Inspector）
+- [ ] 更多原生表单组件（`<slider>` / `<video>` / `<map>`）增强支持
 
 ## 参与贡献 & License
 

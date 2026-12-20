@@ -24,9 +24,10 @@
     },
     inspector: {
       title: '调试器',
-      desc: '运行时数据、缓存、网络与日志',
+      desc: '元素审查、数据、缓存、网络与日志',
       children: [
         { id: 'inspector-appdata', label: 'AppData' },
+        { id: 'inspector-elements', label: 'Elements' },
         { id: 'inspector-storage', label: 'Storage', countId: 'cnt-storage' },
         { id: 'inspector-network', label: 'Network', countId: 'cnt-network' },
         { id: 'inspector-console', label: 'Console', countId: 'cnt-console' },
@@ -132,6 +133,9 @@
   var selectedNetId = null;
   var consoleLogs = [];
   var selectedFileRel = '';
+  var inspectMode = false;
+  var selectedInspectUid = '';
+  var lastDomTree = null;
 
   // DOM 引用
   var serviceFrame = document.getElementById('service-frame');
@@ -242,6 +246,9 @@
 
     if (l2 === 'inspector-appdata' || l2 === 'inspector-storage') {
       postToService({ type: 'requestAppData' });
+    } else if (l2 === 'inspector-elements') {
+      var topEntry = pageStack[pageStack.length - 1];
+      if (topEntry) postToWebview(topEntry, { type: 'requestDomTree' });
     } else if (l2 === 'project-picker' || l2 === 'project-files') {
       fetchProjectInfo();
     } else if (l2 === 'device-presets') {
@@ -1040,12 +1047,23 @@
     var title = pageCfg.navigationBarTitleText || win.navigationBarTitleText || '小程序';
     var bg = pageCfg.navigationBarBackgroundColor || win.navigationBarBackgroundColor || '#ffffff';
     var textStyle = pageCfg.navigationBarTextStyle || win.navigationBarTextStyle || 'black';
+    var navStyle = pageCfg.navigationStyle || win.navigationStyle || 'default';
+    var isCustom = navStyle === 'custom';
     var fg = textStyle === 'white' ? '#ffffff' : '#000000';
 
+    navBarEl.classList.toggle('nav-custom', isCustom);
+    if (isCustom) {
+      var env = getCurrentDeviceEnv();
+      navBarEl.style.top = (env.statusBarHeight || 0) + 'px';
+      statusBarEl.style.background = 'transparent';
+    } else {
+      navBarEl.style.top = '';
+      navBarEl.style.background = bg;
+      statusBarEl.style.background = bg;
+    }
+
     navTitleEl.textContent = title;
-    navBarEl.style.background = bg;
     navBarEl.style.color = fg;
-    statusBarEl.style.background = bg;
     statusBarEl.style.color = fg;
     btnBackEl.style.display = pageStack.length > 1 ? 'inline-flex' : 'none';
   }
@@ -1503,6 +1521,15 @@
         postToService({ type: 'webviewEvent', webviewId: msg.webviewId, params: msg.params });
         return;
       }
+      if (msg.type === 'domTreeSnapshot') {
+        lastDomTree = msg.tree;
+        renderElementsTree(lastDomTree);
+        return;
+      }
+      if (msg.type === 'elementInspected') {
+        renderInspectedElement(msg.info);
+        return;
+      }
       if (msg.type === 'invoke') {
         handleInvoke(msg.apiName, msg.args || {}, msg.callbackId);
       }
@@ -1620,7 +1647,142 @@
     document.getElementById('compile-banner').style.display = 'none';
   });
 
-  // 全局工程快捷键（Ctrl/Cmd+K 聚焦地址栏，Esc 关闭目录弹窗）
+  // ==================== 元素审查器与局域网二维码预览 ====================
+  function setInspectMode(enabled) {
+    inspectMode = Boolean(enabled);
+    var topBtn = document.getElementById('btn-inspect-toggle');
+    var pickBtn = document.getElementById('btn-elements-pick');
+    if (topBtn) topBtn.classList.toggle('inspect-active', inspectMode);
+    if (pickBtn) {
+      pickBtn.textContent = inspectMode ? '关闭点选审查' : '开启点选审查';
+      pickBtn.classList.toggle('primary', inspectMode);
+    }
+    pageStack.forEach(function (entry) {
+      postToWebview(entry, { type: 'setInspectMode', enabled: inspectMode });
+    });
+    if (inspectMode) {
+      selectMenu('inspector', 'inspector-elements');
+    }
+  }
+
+  function renderElementsTree(tree) {
+    var wrap = document.getElementById('elements-tree');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    if (!tree) {
+      wrap.innerHTML = '<div style="font-size:12px;color:var(--text-muted);">暂无可审查节点</div>';
+      return;
+    }
+    function walk(node, depth) {
+      var row = document.createElement('div');
+      row.className = 'tree-item' + (node.uid && node.uid === selectedInspectUid ? ' selected' : '');
+      row.style.paddingLeft = (6 + depth * 12) + 'px';
+      row.textContent = '<' + node.tag + (node.className ? ' .' + node.className.split(/\s+/)[0] : '') + '>';
+      if (node.uid) {
+        row.onclick = function () {
+          selectedInspectUid = node.uid;
+          renderElementsTree(lastDomTree);
+          var top = pageStack[pageStack.length - 1];
+          if (top) postToWebview(top, { type: 'highlightNode', uid: node.uid });
+        };
+      }
+      wrap.appendChild(row);
+      (node.children || []).forEach(function (ch) { walk(ch, depth + 1); });
+    }
+    walk(tree, 0);
+  }
+
+  function renderInspectedElement(info) {
+    if (!info) return;
+    selectedInspectUid = info.uid || '';
+    document.getElementById('el-selected-tag').textContent = '<' + info.tag + '>';
+    document.getElementById('el-box-size').textContent =
+      info.rect.width + ' × ' + info.rect.height + ' px @ (' + info.rect.x + ', ' + info.rect.y + ')';
+    document.getElementById('el-detail-box').textContent = JSON.stringify(
+      {
+        tag: info.tag,
+        component: info.component || undefined,
+        id: info.id || undefined,
+        className: info.className || undefined,
+        text: info.text || undefined,
+        attrs: info.attrs,
+      },
+      null,
+      2
+    );
+    document.getElementById('el-style-box').textContent = JSON.stringify(info.styles, null, 2);
+    if (lastDomTree) renderElementsTree(lastDomTree);
+  }
+
+  function renderQrForUrl(url) {
+    var input = document.getElementById('qr-url-input');
+    var wrap = document.getElementById('qr-svg-wrap');
+    input.value = url;
+    if (window.MiniDeckQR && typeof window.MiniDeckQR.renderQrSvg === 'function') {
+      wrap.innerHTML = window.MiniDeckQR.renderQrSvg(url, 200);
+    } else {
+      wrap.textContent = url;
+    }
+  }
+
+  function openQrModal() {
+    var mask = document.getElementById('qr-modal-mask');
+    mask.classList.add('visible');
+    var sel = document.getElementById('qr-addr-select');
+    var tip = document.getElementById('qr-tip-text');
+    var hashSuffix = window.location.hash || '';
+
+    fetch('/__wxa__/api/lan-info')
+      .then(function (r) { return r.json(); })
+      .then(function (info) {
+        sel.innerHTML = '';
+        var list = (info.addresses || []).slice();
+        if (!list.length) {
+          list.push({ name: 'Localhost', address: '127.0.0.1', url: info.localUrl || window.location.origin });
+        }
+        list.forEach(function (item) {
+          var opt = document.createElement('option');
+          opt.value = item.url + hashSuffix;
+          opt.textContent = item.name + ' — ' + item.address;
+          sel.appendChild(opt);
+        });
+        renderQrForUrl(sel.value);
+        tip.textContent = info.lanExposed
+          ? '已开启局域网监听：手机连同一 WiFi 扫一扫上方二维码，即可在真机浏览器中实时预览当前页面。'
+          : '提示：当前仅监听 127.0.0.1，如需手机扫码访问请使用 --host 0.0.0.0 启动。';
+      })
+      .catch(function () {
+        sel.innerHTML = '<option>' + window.location.href + '</option>';
+        renderQrForUrl(window.location.href);
+      });
+  }
+
+  document.getElementById('btn-inspect-toggle').addEventListener('click', function () {
+    setInspectMode(!inspectMode);
+  });
+  document.getElementById('btn-elements-pick').addEventListener('click', function () {
+    setInspectMode(!inspectMode);
+  });
+  document.getElementById('btn-elements-refresh').addEventListener('click', function () {
+    var top = pageStack[pageStack.length - 1];
+    if (top) postToWebview(top, { type: 'requestDomTree' });
+  });
+  document.getElementById('btn-qr-modal').addEventListener('click', openQrModal);
+  document.getElementById('btn-qr-close').addEventListener('click', function () {
+    document.getElementById('qr-modal-mask').classList.remove('visible');
+  });
+  document.getElementById('qr-addr-select').addEventListener('change', function (e) {
+    renderQrForUrl(e.target.value);
+  });
+  document.getElementById('btn-qr-copy').addEventListener('click', function () {
+    var val = document.getElementById('qr-url-input').value;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(val).catch(function () {});
+    }
+    showToast('局域网预览链接已复制', 1400);
+  });
+
+  // 全局工程快捷键（Ctrl/Cmd+K 聚焦地址栏，Esc 关闭弹窗与审查模式）
   window.addEventListener('keydown', function (e) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
@@ -1628,8 +1790,11 @@
       addrInput.select();
       return;
     }
-    if (e.key === 'Escape' && fsModalMask.classList.contains('visible')) {
-      closeFsModal();
+    if (e.key === 'Escape') {
+      if (fsModalMask.classList.contains('visible')) closeFsModal();
+      var qrMask = document.getElementById('qr-modal-mask');
+      if (qrMask && qrMask.classList.contains('visible')) qrMask.classList.remove('visible');
+      if (inspectMode) setInspectMode(false);
     }
   });
 

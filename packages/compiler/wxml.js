@@ -191,6 +191,24 @@ export function parseWxml(source) {
     const attrSource = inner.slice(nameMatch[0].length);
     const { attrs, directives, events, dataset } = parseAttributes(attrSource);
 
+    // 特殊处理 <wxs ...>原始 JS 代码</wxs>，避免代码中的 < > 被当作 WXML 标签解析
+    if (tag === 'wxs' && !selfClosing) {
+      const wxsCloseIdx = input.indexOf('</wxs>', tagEnd + 1);
+      const rawCode = wxsCloseIdx === -1 ? input.slice(tagEnd + 1) : input.slice(tagEnd + 1, wxsCloseIdx);
+      stack[stack.length - 1].children.push({
+        type: 'element',
+        tag: 'wxs',
+        attrs,
+        directives,
+        events,
+        dataset,
+        rawContent: rawCode,
+        children: [],
+      });
+      cursor = wxsCloseIdx === -1 ? input.length : wxsCloseIdx + 6;
+      continue;
+    }
+
     const node = {
       type: 'element',
       tag,
@@ -213,23 +231,39 @@ export function parseWxml(source) {
   return root.children;
 }
 
+function extractStaticAttr(attrVal) {
+  if (typeof attrVal === 'string') return attrVal;
+  if (Array.isArray(attrVal)) return attrVal.map((p) => p.value).join('');
+  return '';
+}
+
 /**
- * 编译 WXML 源文件并提取 <template name="..."> 定义。
+ * 编译 WXML 源文件，提取 <template name="..."> 与 <wxs module="..."> 定义。
  * @param {string} source
  * @param {string} filePath
+ * @param {object} [options]
+ * @param {function} [options.readWxsFile] 外链 .wxs 读取回调 (src) => string
  */
-export function compileWxml(source, filePath = '') {
+export function compileWxml(source, filePath = '', options = {}) {
   const ast = parseWxml(source);
   const templates = {};
+  const wxsModules = [];
   const body = [];
 
   for (const node of ast) {
     if (node.type === 'element' && node.tag === 'template' && node.attrs.name) {
-      const nameParts = node.attrs.name;
-      const tplName = Array.isArray(nameParts)
-        ? nameParts.map((p) => p.value).join('')
-        : String(nameParts);
+      const tplName = extractStaticAttr(node.attrs.name);
       templates[tplName] = node.children;
+    } else if (node.type === 'element' && node.tag === 'wxs') {
+      const modName = extractStaticAttr(node.attrs.module);
+      const src = extractStaticAttr(node.attrs.src);
+      let code = node.rawContent || '';
+      if (src && typeof options.readWxsFile === 'function') {
+        code = options.readWxsFile(src) || '';
+      }
+      if (modName && code) {
+        wxsModules.push({ module: modName, src: src || '', code });
+      }
     } else {
       body.push(node);
     }
@@ -239,5 +273,6 @@ export function compileWxml(source, filePath = '') {
     path: filePath,
     ast: body,
     templates,
+    wxsModules,
   };
 }

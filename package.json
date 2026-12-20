@@ -1,9 +1,8 @@
 {
   "name": "minideck",
-  "version": "1.2.0",
-  "private": true,
+  "version": "1.3.0",
   "type": "module",
-  "description": "MiniDeck — 零依赖、纯开源的微信小程序浏览器双线程运行时与专业桌面级调试工作台",
+  "description": "MiniDeck — Zero-dependency, open-source dual-thread WeChat Mini Program browser runtime & desktop IDE workbench",
   "keywords": [
     "minideck",
     "wechat-miniprogram",
@@ -12,18 +11,28 @@
     "devtools",
     "dual-thread",
     "playwright",
-    "hmr"
-  ],
-  "workspaces": [
-    "packages/*"
+    "hmr",
+    "wxs"
   ],
   "bin": {
     "minideck": "./packages/cli/bin/wxa-runner.js",
     "wxa-runner": "./packages/cli/bin/wxa-runner.js"
   },
+  "files": [
+    "packages/",
+    "examples/demo-miniapp/",
+    "assets/",
+    "README.md",
+    "README.en.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
-    "dev": "node ./packages/cli/bin/wxa-runner.js dev ./examples/demo-miniapp",
+    "dev": "node ./packages/cli/bin/wxa-runner.js dev ./examples/demo-miniapp --open",
     "build": "node ./packages/cli/bin/wxa-runner.js build ./examples/demo-miniapp",
+    "build:release": "node ./scripts/build-release-packages.mjs",
     "test": "node --test tests/*.test.js"
   },
   "engines": {

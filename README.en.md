@@ -19,6 +19,23 @@ No heavy DevTools · No QR login · Visual folder picker · Phone/Tablet/Custom 
 
 ---
 
+## Live Workbench Preview
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./assets/screenshot-workbench.png" alt="MiniDeck WXML Element Inspector & WXS/Swiper/Picker" />
+      <br /><sub>Interactive WXML Element Inspector · WXS / Swiper / Picker · Offline LAN QR Preview</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./assets/screenshot-devices.png" alt="MiniDeck 32 Calibrated Devices" />
+      <br /><sub>32 Calibrated Devices (Inches + CSS Viewport + Physical Pixels) · Search & Filter</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
 ## Inspiration & Credits
 
 **MiniDeck** is inspired by the architectural concept pioneered by **`open-wxa/wxa-runner`** (created by `dbaazz`, now archived/taken down): running WeChat Mini Programs directly inside standard browsers by emulating the native dual-thread host layer rather than rewriting apps into H5.

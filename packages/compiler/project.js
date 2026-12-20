@@ -43,11 +43,22 @@ function collectEntity(projectRoot, route, isComponent = false) {
   const jsSource = fs.existsSync(jsPath) ? fs.readFileSync(jsPath, 'utf-8') : '';
   const config = readJsonSafe(jsonPath, {});
 
+  const wxmlDir = path.dirname(wxmlPath);
+  const readWxsFile = (src) => {
+    const candidate = src.startsWith('/')
+      ? path.join(projectRoot, src.slice(1))
+      : path.resolve(wxmlDir, src);
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+      return fs.readFileSync(candidate, 'utf-8');
+    }
+    return '';
+  };
+
   return {
     route: cleanRoute,
     isComponent,
     config,
-    wxml: compileWxml(wxmlSource, `${cleanRoute}.wxml`),
+    wxml: compileWxml(wxmlSource, `${cleanRoute}.wxml`, { readWxsFile }),
     wxss: compileWxss(wxssSource, {
       filePath: wxssPath,
       projectRoot,

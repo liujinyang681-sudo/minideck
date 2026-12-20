@@ -42,7 +42,7 @@ function parseArgs(argv) {
   let command = 'dev';
   let targetDir = '';
   let port = Number(process.env.MINIDECK_PORT) || 5173;
-  let host = '127.0.0.1';
+  let host = '0.0.0.0';
   let outDir = '';
   let open = false;
 
@@ -158,10 +158,11 @@ async function main() {
 
   const compiled = devServer.getCompiled();
   const portHint = activePort !== opts.port ? ` (原端口 ${opts.port} 不可用，已自动切换至 ${activePort})` : '';
+  const lanLine = info.lanUrls && info.lanUrls.length ? `\n  局域网: ${info.lanUrls[0]}（支持手机扫码真机预览）` : '';
 
   console.log(`
 [MiniDeck] 开发服务器已启动
-  地址:   ${info.url}${portHint}
+  本机:   ${info.url}${portHint}${lanLine}
   项目:   ${projectDir}
   运行时: ${info.adapter.label}
   页面数: ${compiled.pageRoutes.length} (${compiled.pageRoutes.join(', ')})

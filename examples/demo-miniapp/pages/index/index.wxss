@@ -2,6 +2,47 @@
   padding: 20rpx;
 }
 
+.demo-swiper {
+  height: 168rpx;
+  border-radius: 8rpx;
+  margin-bottom: 14rpx;
+}
+
+.slide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20rpx;
+  color: #ffffff;
+}
+
+.slide-1 { background: #18181b; }
+.slide-2 { background: #065f46; }
+.slide-3 { background: #27272a; }
+
+.slide-title {
+  font-size: 26rpx;
+  font-weight: 600;
+}
+
+.picker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8rpx;
+}
+
+.picker-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 6rpx 12rpx;
+  background: #f4f4f5;
+  border: 1rpx solid #d4d4d8;
+  border-radius: 6rpx;
+  font-size: 24rpx;
+}
+
 .count-row {
   display: flex;
   align-items: center;

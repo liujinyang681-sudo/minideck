@@ -1,6 +1,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { compileProject, bundleJsModules } from '../compiler/index.js';
 import { resolveRuntimeAdapter } from '../extractor/index.js';
@@ -28,6 +29,20 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
 };
+
+function getLanAddresses() {
+  const result = [];
+  const ifaces = os.networkInterfaces();
+  for (const [name, list] of Object.entries(ifaces)) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      if (item.family === 'IPv4' && !item.internal) {
+        result.push({ name, address: item.address });
+      }
+    }
+  }
+  return result;
+}
 
 function sendJson(res, status, data) {
   if (res.writableEnded) return;
@@ -262,6 +277,25 @@ export function createDevServer(options = {}) {
         return;
       }
 
+      if (pathname === '/__wxa__/api/lan-info' && req.method === 'GET') {
+        const addr = server.address();
+        const activePort = addr && typeof addr === 'object' ? addr.port : port;
+        const ips = getLanAddresses();
+        const lanExposed = host === '0.0.0.0' || host === '::';
+        sendJson(res, 200, {
+          host,
+          port: activePort,
+          lanExposed,
+          localUrl: `http://127.0.0.1:${activePort}`,
+          addresses: ips.map((it) => ({
+            name: it.name,
+            address: it.address,
+            url: `http://${it.address}:${activePort}`,
+          })),
+        });
+        return;
+      }
+
       if (pathname === '/__wxa__/api/project' && req.method === 'GET') {
         sendJson(res, 200, {
           projectDir,
@@ -409,10 +443,13 @@ export function createDevServer(options = {}) {
         server.once('error', reject);
         server.listen(port, host, () => {
           const addr = server.address();
+          const displayHost = host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host;
+          const lanUrls = getLanAddresses().map((it) => `http://${it.address}:${addr.port}`);
           resolve({
-            url: `http://${host}:${addr.port}`,
+            url: `http://${displayHost}:${addr.port}`,
             host,
             port: addr.port,
+            lanUrls,
             adapter,
           });
         });

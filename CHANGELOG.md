@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.3.0] - 2026-12-20
+
+### Added
+- 新增 `<wxs>` 模块支持（同时兼容内联 `<wxs module="...">` 与外链 `<wxs src="..." />`，内置 `getRegExp` / `getDate`）。
+- 新增高频内置业务组件：`<swiper>` / `<swiper-item>`（自动轮播、指示圆点、循环切换、`bindchange`）、`<scroll-view>`（滚动与触顶/触底事件）、`<picker>`（`selector` / `date` / `time`）、`<canvas>`，以及自定义导航栏 `navigationStyle: "custom"`。
+- 新增交互式 WXML 元素审查器（`调试 → Elements` 与顶栏「审查」按钮）：悬浮高亮框、实时 WXML DOM 树、盒模型与计算样式面板。
+- 新增零外部依赖离线 QR Code 编码器（`qrcode.js`）与局域网 IP 自动探测（`/__wxa__/api/lan-info`），支持顶栏一键弹出手机扫码真机预览。
+- 新增 32 款精确校准设备库（含屏幕英寸、逻辑视口、真实物理像素与搜索/分类筛选）与三层多端口防冲突策略（兼容 `EADDRINUSE` / `EACCES` + `port: 0` 兜底）。
+- 新增 Node.js 原生 SEA 单文件 `.exe` 编译与 Windows / macOS / Linux 分系统独立打包脚本，以及 npm 发布就绪配置与高清工作台实机截图。
+
 ## [1.2.0] - 2026-12-20
 
 ### Added

@@ -518,6 +518,33 @@ html, body {
   position: relative;
 }
 
+.wx-nav-bar.nav-custom {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  background: transparent !important;
+  border-bottom: none;
+  z-index: 30;
+  pointer-events: none;
+}
+
+.wx-nav-bar.nav-custom .wx-nav-left,
+.wx-nav-bar.nav-custom .wx-capsule {
+  pointer-events: auto;
+}
+
+.wx-nav-bar.nav-custom .wx-nav-title {
+  display: none;
+}
+
+.icon-btn.inspect-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .wx-nav-left {
   display: flex;
   align-items: center;

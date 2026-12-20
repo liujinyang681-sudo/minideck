@@ -326,3 +326,111 @@ test('[设备规格库校准] 全部 32 款手机/折叠屏/平板的逻辑分�
     assert.ok(errH < 0.015, `${d.name} 高度与物理像素不匹配: ${d.height}*${d.pixelRatio} vs ${d.physicalHeight}`);
   }
 });
+
+test('[WXS 模块] 内联与外链 <wxs> 编译提取且在视图层沙箱中精确求值', () => {
+  const src = `
+    <wxs module="math">
+      function double(v) { return v * 2; }
+      module.exports = { double: double };
+    </wxs>
+    <wxs module="ext" src="./ext.wxs" />
+    <view>{{math.double(num)}}-{{ext.tag(label)}}</view>
+  `;
+  const compiled = compileWxml(src, 'wxs.wxml', {
+    readWxsFile: (s) => (s === './ext.wxs' ? 'module.exports = { tag: function(t){ return "[" + t + "]"; } };' : ''),
+  });
+  assert.equal(compiled.wxsModules.length, 2);
+  assert.equal(compiled.wxsModules[0].module, 'math');
+  assert.equal(compiled.wxsModules[1].module, 'ext');
+
+  // 在模拟 WebView 环境中执行验证 WXS 求值
+  const webviewCode = fs.readFileSync(path.resolve('packages/core/runtime/webview.js'), 'utf-8');
+  const texts = [];
+  const makeNode = (tag) => ({
+    tagName: String(tag || 'DIV').toUpperCase(),
+    children: [],
+    style: {},
+    dataset: {},
+    classList: { add() {}, toggle() {} },
+    attributes: {},
+    setAttribute(k, v) { this.attributes[k] = v; },
+    getAttribute(k) { return this.attributes[k] || ''; },
+    addEventListener() {},
+    appendChild(c) {
+      if (c && c.__isFrag) this.children.push(...c.children);
+      else this.children.push(c);
+      return c;
+    },
+    querySelectorAll() { return []; },
+    set innerHTML(v) { if (v === '') this.children = []; },
+  });
+  const rootEl = makeNode('div');
+  const styleEl = makeNode('style');
+  const listeners = [];
+  const sandbox = {
+    console,
+    setInterval,
+    clearInterval,
+    parent: { postMessage() {} },
+    addEventListener: (t, fn) => { if (t === 'message') listeners.push(fn); },
+    document: {
+      documentElement: { clientWidth: 375, style: { setProperty() {} } },
+      head: { appendChild() {} },
+      activeElement: null,
+      addEventListener() {},
+      getElementById: (id) => (id === 'wxa-root' ? rootEl : id === 'wxa-dynamic-style' ? styleEl : null),
+      createDocumentFragment: () => ({ __isFrag: true, children: [], appendChild(c) { this.children.push(c); } }),
+      createElement: (tag) => makeNode(tag),
+      createTextNode: (t) => { texts.push(t); return { textContent: t }; },
+    },
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(webviewCode, sandbox);
+
+  listeners.forEach((fn) => fn({ data: { __wxaBridge: true, type: 'initView', webviewId: 1, route: 'p', wxml: compiled } }));
+  listeners.forEach((fn) => fn({ data: { __wxaBridge: true, type: 'appDataChange', params: { data: { num: 21, label: 'WXS' } } } }));
+  assert.match(texts.join('|'), /42-\[WXS\]/);
+});
+
+test('[高频组件] 示例小程序正确编译 <swiper> / <picker> 与内联 <wxs>', () => {
+  const compiled = compileProject(DEMO_DIR);
+  const idxWxml = compiled.pages['pages/index/index'].wxml;
+  assert.ok(idxWxml.wxsModules.some((m) => m.module === 'fmt'), '首页应包含 fmt WXS 模块');
+  const jsonStr = JSON.stringify(idxWxml.ast);
+  assert.match(jsonStr, /"tag":"swiper"/);
+  assert.match(jsonStr, /"tag":"picker"/);
+});
+
+test('[离线 QR Code 编码器] 生成合法尺寸矩阵与矢量 SVG', () => {
+  const qrCode = fs.readFileSync(path.resolve('packages/core/runtime/qrcode.js'), 'utf-8');
+  const sandbox = { window: {} };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(qrCode, sandbox);
+
+  const url = 'http://192.168.1.124:5173/#/pages/index/index';
+  const mat = sandbox.window.MiniDeckQR.createQrMatrix(url);
+  assert.ok(mat.size >= 25 && mat.size <= 41, `QR 矩阵尺寸异常: ${mat.size}`);
+  // 校验左上角 7x7 定位图案角点
+  assert.equal(mat.modules[0][0], 1);
+  assert.equal(mat.modules[0][6], 1);
+  assert.equal(mat.modules[3][3], 1);
+
+  const svg = sandbox.window.MiniDeckQR.renderQrSvg(url, 200);
+  assert.match(svg, /^<svg /);
+  assert.match(svg, /<path d="M/);
+});
+
+test('[局域网预览接口] GET /__wxa__/api/lan-info 返回端口、监听状态与本机地址列表', async () => {
+  const srv = createDevServer({ projectDir: DEMO_DIR, host: '0.0.0.0', port: 0, watch: false });
+  const info = await srv.start();
+  try {
+    const lan = await fetch(`${info.url}/__wxa__/api/lan-info`).then((r) => r.json());
+    assert.equal(lan.port, info.port);
+    assert.equal(lan.lanExposed, true);
+    assert.ok(Array.isArray(lan.addresses));
+  } finally {
+    await srv.close();
+  }
+});

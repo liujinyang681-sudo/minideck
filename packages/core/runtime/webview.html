@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WXA WebView</title>
+  <title>MiniDeck WebView</title>
   <style>
     * { box-sizing: border-box; }
     html, body {
@@ -15,8 +15,12 @@
       color: #191919;
       -webkit-font-smoothing: antialiased;
     }
-    wx-view, wx-scroll-view, wx-swiper, wx-swiper-item, wx-form {
+    wx-view, wx-scroll-view, wx-form {
       display: block;
+    }
+    wx-scroll-view {
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
     }
     wx-text {
       display: inline;
@@ -28,6 +32,67 @@
     .wx-image-el {
       display: inline-block;
       max-width: 100%;
+    }
+    .wx-canvas-el {
+      display: block;
+    }
+    /* Swiper 轮播组件 */
+    .wx-swiper-el {
+      position: relative;
+      display: block;
+      width: 100%;
+      height: 150px;
+      overflow: hidden;
+    }
+    .wx-swiper-track {
+      display: flex;
+      width: 100%;
+      height: 100%;
+      transition: transform 0.3s ease;
+    }
+    .wx-swiper-item-el {
+      flex: 0 0 100%;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+    .wx-swiper-dots {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 8px;
+      display: flex;
+      justify-content: center;
+      gap: 6px;
+      z-index: 3;
+    }
+    .wx-swiper-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      border: none;
+      padding: 0;
+      background: rgba(255, 255, 255, 0.45);
+      cursor: pointer;
+    }
+    .wx-swiper-dot.active {
+      background: #07c160;
+      width: 14px;
+      border-radius: 3px;
+    }
+    /* Picker 选择器组件 */
+    .wx-picker-el {
+      display: block;
+      position: relative;
+      cursor: pointer;
+    }
+    .wx-picker-native {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
     }
     .wx-button-el {
       display: block;
@@ -90,10 +155,35 @@
       accent-color: #07c160;
       cursor: pointer;
     }
+    /* WXML 元素审查器高亮层 */
+    #wxa-inspect-box {
+      position: fixed;
+      pointer-events: none;
+      z-index: 99999;
+      border: 1.5px solid #07c160;
+      background: rgba(7, 193, 96, 0.12);
+      display: none;
+    }
+    #wxa-inspect-label {
+      position: fixed;
+      pointer-events: none;
+      z-index: 100000;
+      background: #18181b;
+      color: #f4f5f7;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 3px;
+      border: 1px solid #07c160;
+      white-space: nowrap;
+      display: none;
+    }
   </style>
 </head>
 <body class="wxa-page-root">
   <div id="wxa-root"></div>
+  <div id="wxa-inspect-box"></div>
+  <div id="wxa-inspect-label"></div>
   <script src="/__wxa__/runtime/webview.js"></script>
 </body>
 </html>
