@@ -9,7 +9,7 @@
 
 无需启动微信开发者工具 · 无需扫码登录 · 浏览器内一键选目录 · 手机/平板/自定义屏幕 · 细粒度热更新 · 无头 E2E
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-07C160.svg)](./LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D18.0-339933.svg)](https://nodejs.org/)
 [![Dependencies](https://img.shields.io/badge/Dependencies-Zero-18181B.svg)](#快速上手)
 [![CI](https://github.com/liujinyang681-sudo/minideck/actions/workflows/ci.yml/badge.svg)](https://github.com/liujinyang681-sudo/minideck/actions/workflows/ci.yml)
@@ -242,4 +242,4 @@ minideck/
 ## 参与贡献 & License
 
 欢迎提交 Issue 与 Pull Request！请参阅 [CONTRIBUTING.md](./CONTRIBUTING.md)。
-本项目基于 [MIT License](./LICENSE) 开源。
+本项目采用 [MIT + NO CLAUDE License (MITNC-1.0)](./LICENSE)（SPDX: `LicenseRef-MITNC-1.0`，Source-Available 源码可用协议：对除 Anthropic, PBC 及其关联系统外的全部个人与组织授予与 MIT 等价的自由使用、修改与商用权限）。

@@ -9,7 +9,7 @@
 
 No heavy DevTools · No QR login · Visual folder picker · Phone/Tablet/Custom viewports · Granular HMR · Headless Playwright E2E
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-07C160.svg)](./LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D18.0-339933.svg)](https://nodejs.org/)
 [![Dependencies](https://img.shields.io/badge/Dependencies-Zero-18181B.svg)](#quick-start)
 [![CI](https://github.com/liujinyang681-sudo/minideck/actions/workflows/ci.yml/badge.svg)](https://github.com/liujinyang681-sudo/minideck/actions/workflows/ci.yml)
@@ -78,4 +78,4 @@ node ./packages/cli/bin/wxa-runner.js dev ./examples/demo-miniapp --edition prev
 
 ## License
 
-[MIT](./LICENSE)
+[MIT + NO CLAUDE License (MITNC-1.0)](./LICENSE) (`LicenseRef-MITNC-1.0`, source-available)
